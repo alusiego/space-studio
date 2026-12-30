@@ -13,6 +13,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const money = n => fmtMoney(n, S);
 
 $('brand').innerHTML = LOGO;
+if (S.units === 'in') $('unit-note').textContent = 'All sizes in inches. Change units in Settings.';
 
 // ---------- State ----------
 const params = new URLSearchParams(location.search);
