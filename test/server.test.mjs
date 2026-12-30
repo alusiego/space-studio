@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createApp, clientIp } from '../server.mjs';
 import { newDesign, addItem } from '../public/design.js';
 
 let server, base, dir;
@@ -94,4 +94,13 @@ test('the API as a whole is rate limited too', async () => {
   assert.equal(r.status, 429);
   assert.equal(r.headers.get('retry-after'), '60');
   app.close();
+});
+
+test('behind the proxy, the visitor address comes from the last X-Forwarded-For entry', () => {
+  const req = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': '6.6.6.6, 203.0.113.9' } };
+  assert.equal(clientIp(req), '127.0.0.1');
+  process.env.TRUST_PROXY = '1';
+  assert.equal(clientIp(req), '203.0.113.9');
+  assert.equal(clientIp({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }), '127.0.0.1');
+  delete process.env.TRUST_PROXY;
 });

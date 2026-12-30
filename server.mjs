@@ -48,6 +48,18 @@ function send(res, status, body, type = 'application/json; charset=utf-8', extra
   res.end(data);
 }
 
+/**
+ * The visitor's address. Behind our own web server (Caddy) every request comes from 127.0.0.1,
+ * so with TRUST_PROXY=1 we use the last address the proxy added to X-Forwarded-For.
+ * Only the last entry is trusted: earlier ones can be faked by the visitor.
+ */
+export function clientIp(req) {
+  const direct = req.socket.remoteAddress || '?';
+  if (process.env.TRUST_PROXY !== '1') return direct;
+  const list = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return list.at(-1) || direct;
+}
+
 const hash = s => createHash('sha256').update(s).digest();
 const ID = /^[a-z0-9]{10}$/;
 
@@ -101,7 +113,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
 
   async function api(req, res, path) {
     await ready;
-    const ip = req.socket.remoteAddress || '?';
+    const ip = clientIp(req);
     if (path === '/api/health') return send(res, 200, { ok: true });
     if (!allowApi(ip)) return send(res, 429, { error: 'Too many requests. Wait a minute.' }, undefined, { 'Retry-After': '60' });
 

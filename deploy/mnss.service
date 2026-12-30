@@ -1,0 +1,24 @@
+[Unit]
+Description=My Next Space Studio
+After=network.target
+
+[Service]
+User=mnss
+Group=mnss
+WorkingDirectory=/opt/mnss/app
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=DATA_DIR=/opt/mnss/data
+Environment=HTTPS=1
+Environment=TRUST_PROXY=1
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/mnss/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+# Replace yourdomain.com with your real domain (twice).
+yourdomain.com, www.yourdomain.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}
