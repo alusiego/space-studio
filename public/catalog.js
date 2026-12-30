@@ -1,4 +1,4 @@
-// Space Studio catalog: room types and the items people can place in them.
+// My Next Space Studio catalog: room types and the items people can place in them.
 // Sizes are in centimetres: w = width (left-right), d = depth (front-back), h = height.
 // lift = height above the floor (for wall-mounted things like wall cabinets or mirrors).
 // wall = true means the item snaps flat against the nearest wall.

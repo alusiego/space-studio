@@ -74,7 +74,7 @@ function renderAll({ quick = false } = {}) {
   renderEstimate();
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
-  document.title = `${design.name} · Space Studio`;
+  document.title = `${design.name} · My Next Space Studio`;
 }
 
 function renderCatalog() {
@@ -268,7 +268,7 @@ $('picture').onclick = () => {
   if (!view) { toast('3D is not ready yet.'); return; }
   const a = document.createElement('a');
   a.href = view.snapshot();
-  a.download = `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'space-studio'}.png`;
+  a.download = `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'my-next-space-studio'}.png`;
   a.click();
 };
 

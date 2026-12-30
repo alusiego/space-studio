@@ -1,6 +1,6 @@
-# Space Studio
+# My Next Space Studio
 
-Design any room before you buy a thing. Space Studio is a free browser room planner for **kitchens, bathrooms, baby nurseries and home offices**.
+Design any room before you buy a thing. My Next Space Studio is a free browser room planner for **kitchens, bathrooms, baby nurseries and home offices**.
 
 - **2D floor plan + live 3D view.** Drag furniture in either view; wall pieces snap flat to the nearest wall.
 - **Smart design checks** for each room:

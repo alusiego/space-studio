@@ -1,4 +1,4 @@
-// Space Studio server: serves the site and stores designs.
+// My Next Space Studio server: serves the site and stores designs.
 // Designs are saved as JSON files in DATA_DIR. Anyone with the link can view a design;
 // only someone with its edit key (kept in their browser) can change it.
 import { createServer } from 'node:http';
@@ -168,5 +168,5 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
-  createApp().listen(port, host, () => console.log(`Space Studio on http://${host}:${port}`));
+  createApp().listen(port, host, () => console.log(`My Next Space Studio on http://${host}:${port}`));
 }
