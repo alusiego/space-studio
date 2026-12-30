@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner · Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="planner">
+  <header class="topbar">
+    <a class="brand" href="./" id="brand" aria-label="Space Studio home"></a>
+    <label class="sr-only" for="name">Design name</label>
+    <input class="name" id="name" maxlength="80" autocomplete="off">
+    <span class="room-chip" id="room-chip"></span>
+    <span class="spacer"></span>
+    <span class="save-state" id="save-state" aria-live="polite"></span>
+    <div class="group">
+      <button class="btn ghost small" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button class="btn ghost small" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+    </div>
+    <button class="btn small" id="picture" title="Download a picture of the 3D view">Picture</button>
+    <button class="btn small" id="share">Share</button>
+    <button class="btn primary small" id="save">Save</button>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel left" aria-label="Room and furniture">
+      <section>
+        <h2>Room</h2>
+        <div class="fields">
+          <label class="field">Width<input id="room-w" type="number" min="100" max="2000" step="10" inputmode="numeric"></label>
+          <label class="field">Depth<input id="room-d" type="number" min="100" max="2000" step="10" inputmode="numeric"></label>
+          <label class="field">Height<input id="room-h" type="number" min="200" max="600" step="10" inputmode="numeric"></label>
+        </div>
+        <p class="muted" style="margin-top:6px;font-size:.78rem">All sizes in centimetres.</p>
+        <div class="row" style="margin-top:10px">
+          <label class="field">Walls<input id="wall-color" type="color"></label>
+          <label class="field">Floor<select id="floor"></select></label>
+        </div>
+      </section>
+      <section>
+        <h2>Add furniture</h2>
+        <label class="sr-only" for="search">Search furniture</label>
+        <input class="search" id="search" type="search" placeholder="Search, e.g. sink">
+        <div class="catalog" id="catalog"></div>
+      </section>
+    </aside>
+
+    <main class="stage">
+      <div class="view-tabs" role="group" aria-label="View">
+        <button data-mode="split" aria-pressed="true">Plan + 3D</button>
+        <button data-mode="plan" aria-pressed="false">Plan</button>
+        <button data-mode="3d" aria-pressed="false">3D</button>
+        <span class="hint">Drag to move · R to turn · Delete to remove</span>
+      </div>
+      <div class="views" id="views" data-mode="split">
+        <div class="plan" id="plan"><span class="view-label">Floor plan</span><p class="empty-hint" id="empty-hint">Pick furniture on the left to add it.</p></div>
+        <div class="view3d" id="view3d"><span class="view-label">3D</span></div>
+      </div>
+    </main>
+
+    <aside class="panel right" aria-label="Details">
+      <section class="selected-box" id="selected"></section>
+      <section>
+        <h2>Design checks</h2>
+        <ul class="checks" id="checks"></ul>
+      </section>
+      <section class="estimate">
+        <h2>Estimate</h2>
+        <div id="estimate"></div>
+        <p class="note">Rough guide prices in USD, before delivery and fitting.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./planner.js"></script>
+</body>
+</html>

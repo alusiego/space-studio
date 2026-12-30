@@ -1,0 +1,172 @@
+// Space Studio server: serves the site and stores designs.
+// Designs are saved as JSON files in DATA_DIR. Anyone with the link can view a design;
+// only someone with its edit key (kept in their browser) can change it.
+import { createServer } from 'node:http';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { invalid } from './public/design.js';
+
+const ROOT = fileURLToPath(new URL('.', import.meta.url));
+const PUBLIC = join(ROOT, 'public');
+const MAX_BODY = 256 * 1024;
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+};
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ');
+
+function headers(extra = {}) {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': CSP,
+    ...extra,
+  };
+}
+
+function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
+  const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+  res.writeHead(status, headers({ 'Content-Type': type, 'Cache-Control': 'no-store', ...extra }));
+  res.end(data);
+}
+
+const hash = s => createHash('sha256').update(s).digest();
+const ID = /^[a-z0-9]{10}$/;
+
+/** Small in-memory rate limit: max `limit` writes per minute per address. */
+function limiter(limit) {
+  const hits = new Map();
+  return ip => {
+    const now = Date.now();
+    const list = (hits.get(ip) || []).filter(t => now - t < 60_000);
+    list.push(now); hits.set(ip, list);
+    if (hits.size > 10_000) hits.clear();
+    return list.length <= limit;
+  };
+}
+
+function readBody(req) {
+  return new Promise((ok, fail) => {
+    let size = 0; const parts = [];
+    let tooBig = false;
+    req.on('data', c => {
+      if (tooBig) return; // keep reading so the reply can be sent, but drop the data
+      size += c.length;
+      if (size > MAX_BODY) { tooBig = true; parts.length = 0; fail(Object.assign(new Error('Design too large'), { status: 413 })); }
+      else parts.push(c);
+    });
+    req.on('end', () => {
+      if (tooBig) return;
+      try { ok(JSON.parse(Buffer.concat(parts).toString('utf8') || 'null')); }
+      catch { fail(Object.assign(new Error('Body must be JSON'), { status: 400 })); }
+    });
+    req.on('error', fail);
+  });
+}
+
+export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data'), writesPerMinute = 30 } = {}) {
+  const designsDir = join(dataDir, 'designs');
+  const allowWrite = limiter(writesPerMinute);
+  const ready = mkdir(designsDir, { recursive: true });
+
+  async function load(id) {
+    try { return JSON.parse(await readFile(join(designsDir, `${id}.json`), 'utf8')); }
+    catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  }
+  async function save(id, record) {
+    const file = join(designsDir, `${id}.json`), tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+    await writeFile(tmp, JSON.stringify(record));
+    await rename(tmp, file);
+  }
+  const clean = d => ({ version: 1, name: d.name.trim() || 'Untitled design', roomType: d.roomType, room: { w: d.room.w, d: d.room.d, h: d.room.h }, wallColor: d.wallColor || null, floor: typeof d.floor === 'string' ? d.floor.slice(0, 20) : null, items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}) })) });
+
+  async function api(req, res, path) {
+    await ready;
+    const ip = req.socket.remoteAddress || '?';
+    if (path === '/api/health') return send(res, 200, { ok: true });
+
+    if (path === '/api/designs' && req.method === 'POST') {
+      if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+      const body = await readBody(req);
+      const problem = invalid(body);
+      if (problem) return send(res, 400, { error: problem });
+      const id = randomBytes(8).toString('hex').replace(/[^a-z0-9]/g, '').slice(0, 10).padEnd(10, '0');
+      const key = randomBytes(24).toString('base64url');
+      const now = new Date().toISOString();
+      await save(id, { id, keyHash: hash(key).toString('hex'), created: now, updated: now, design: clean(body) });
+      return send(res, 201, { id, key, updated: now });
+    }
+
+    const m = path.match(/^\/api\/designs\/([^/]+)$/);
+    if (m) {
+      const id = m[1];
+      if (!ID.test(id)) return send(res, 404, { error: 'Design not found.' });
+      const record = await load(id);
+      if (!record) return send(res, 404, { error: 'Design not found.' });
+      if (req.method === 'GET') return send(res, 200, { id, updated: record.updated, design: record.design });
+      if (req.method === 'PUT') {
+        if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+        const key = String(req.headers['x-edit-key'] || '');
+        const ok = key && timingSafeEqual(hash(key), Buffer.from(record.keyHash, 'hex'));
+        if (!ok) return send(res, 403, { error: 'You can view this design but not change it. Save a copy instead.' });
+        const body = await readBody(req);
+        const problem = invalid(body);
+        if (problem) return send(res, 400, { error: problem });
+        record.design = clean(body); record.updated = new Date().toISOString();
+        await save(id, record);
+        return send(res, 200, { id, updated: record.updated });
+      }
+      return send(res, 405, { error: 'Method not allowed.' }, undefined, { Allow: 'GET, PUT' });
+    }
+    return send(res, 404, { error: 'Not found.' });
+  }
+
+  async function serveFile(req, res, path) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
+    let rel = decodeURIComponent(path);
+    if (rel === '/') rel = '/index.html';
+    if (!extname(rel)) rel += '.html';
+    const file = resolve(PUBLIC, '.' + normalize(rel));
+    if (!file.startsWith(PUBLIC + '/') && file !== PUBLIC) return send(res, 404, 'Not found', 'text/plain');
+    try {
+      const data = await readFile(file);
+      const type = TYPES[extname(file)] || 'application/octet-stream';
+      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': 'no-cache' }));
+      res.end(req.method === 'HEAD' ? undefined : data);
+    } catch {
+      const page = await readFile(join(PUBLIC, '404.html')).catch(() => 'Not found');
+      send(res, 404, page, 'text/html; charset=utf-8');
+    }
+  }
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://local');
+    try {
+      if (url.pathname.startsWith('/api/')) await api(req, res, url.pathname);
+      else await serveFile(req, res, url.pathname);
+    } catch (e) {
+      if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong.' });
+      if (!e.status) console.error(e);
+    }
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST || '127.0.0.1';
+  createApp().listen(port, host, () => console.log(`Space Studio on http://${host}:${port}`));
+}
