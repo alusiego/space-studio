@@ -32,9 +32,18 @@ export const CURRENCIES = {
   AED: { symbol: 'AED ', name: 'UAE dirham' },
 };
 
+// Visitors in the US (and Liberia, Myanmar) get feet and inches by default; everyone can change it.
+function localDefaults() {
+  try {
+    const lang = (navigator.languages?.[0] || navigator.language || '').toUpperCase();
+    if (/-(US|LR|MM)$/.test(lang)) return { units: 'in' };
+  } catch { /* no navigator in tests */ }
+  return {};
+}
+
 export function getSettings() {
-  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY)) || {}) }; }
-  catch { return { ...DEFAULTS }; }
+  try { return { ...DEFAULTS, ...localDefaults(), ...(JSON.parse(localStorage.getItem(KEY)) || {}) }; }
+  catch { return { ...DEFAULTS, ...localDefaults() }; }
 }
 
 export function saveSettings(patch) {
@@ -47,7 +56,7 @@ export function saveSettings(patch) {
 export function resetSettings() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   applyTheme(DEFAULTS);
-  return { ...DEFAULTS };
+  return { ...DEFAULTS, ...localDefaults() };
 }
 
 export function applyTheme(s = getSettings()) {
