@@ -7,7 +7,9 @@ const MARGIN = 46;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createPlan(host, { onSelect, onMove, onMoveEnd }) {
+import { len } from './settings.js';
+
+export function createPlan(host, { onSelect, onMove, onMoveEnd, labels = true, units = 'cm' }) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('role', 'application');
   svg.setAttribute('aria-label', 'Floor plan. Drag items to move them. Arrow keys nudge the selected item, R turns it, Delete removes it.');
@@ -37,8 +39,8 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd }) {
       <rect x="0" y="0" width="${W}" height="${D}" fill="${floorTint(d)}"/>
       ${grid}
       <path class="wall" fill-rule="evenodd" d="M${-WALL} ${-WALL}H${W + WALL}V${D + WALL}H${-WALL}Z M0 0V${D}H${W}V0Z"/>
-      <text class="dim" x="${W / 2}" y="${-WALL - 12}" text-anchor="middle">${Math.round(W)} cm</text>
-      <text class="dim" x="${-WALL - 12}" y="${D / 2}" text-anchor="middle" transform="rotate(-90 ${-WALL - 12} ${D / 2})">${Math.round(D)} cm</text>
+      <text class="dim" x="${W / 2}" y="${-WALL - 12}" text-anchor="middle">${len(W, { units })}</text>
+      <text class="dim" x="${-WALL - 12}" y="${D / 2}" text-anchor="middle" transform="rotate(-90 ${-WALL - 12} ${D / 2})">${len(D, { units })}</text>
       ${zones}
       ${items}`;
   }
@@ -73,7 +75,7 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd }) {
     const body = round
       ? `<rect class="body" x="${f.x1}" y="${f.y1}" width="${f.w}" height="${f.d}" rx="${f.w / 2}" fill="${color}" fill-opacity="${s.shape === 'rug' ? .55 : .95}"/>`
       : `<rect class="body" x="${f.x1}" y="${f.y1}" width="${f.w}" height="${f.d}" rx="2" fill="${color}" fill-opacity="${lifted ? .45 : .95}" ${lifted ? 'stroke-dasharray="6 4"' : ''}/>`;
-    const small = Math.min(f.w, f.d) < 30 || s.structure;
+    const small = !labels || Math.min(f.w, f.d) < 30 || s.structure;
     const label = small ? '' : `<text x="${it.x}" y="${it.y + 3.5}" text-anchor="middle">${esc(shortName(s.name, f.w))}</text>`;
     const frontLine = s.structure || round ? '' : `<line class="front" x1="${front[0]}" y1="${front[1]}" x2="${front[2]}" y2="${front[3]}"/>`;
     return `<g class="${cls}" data-uid="${esc(it.uid)}"><title>${esc(s.name)} · ${s.w}×${s.d}×${s.h} cm</title>${body}${frontLine}${label}</g>`;

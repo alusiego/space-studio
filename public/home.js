@@ -1,6 +1,7 @@
 import { ROOMS } from './catalog.js';
 import { LOGO, ROOM_ICONS } from './icons.js';
 import { recentDesigns } from './storage.js';
+import './settings.js';
 
 document.getElementById('brand').insertAdjacentHTML('afterbegin', LOGO);
 document.getElementById('year').textContent = new Date().getFullYear();
@@ -23,3 +24,8 @@ if (recent.length) {
     <a href="./planner?id=${encodeURIComponent(d.id)}"><strong>${esc(d.name)}</strong>
     <small>${esc(ROOMS[d.roomType]?.label || '')} · ${new Date(d.updated).toLocaleDateString()}</small></a>`).join('');
 }
+
+document.getElementById('hero-jay').addEventListener('submit', e => {
+  const v = document.getElementById('hero-jay-text').value.trim();
+  if (v.length < 3) { e.preventDefault(); document.getElementById('hero-jay-text').focus(); }
+});

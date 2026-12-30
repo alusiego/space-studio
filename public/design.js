@@ -142,14 +142,16 @@ export function frontZone(design, item, depth) {
   return { x1: f.x1 - depth, x2: f.x1, y1: f.y1, y2: f.y2 };
 }
 
+let blockedBy = null;
 function zoneBlocked(design, zone, except, ignoreShapes = []) {
+  blockedBy = null;
   const { w: W, d: D } = design.room;
-  if (zone.x1 < -0.5 || zone.y1 < -0.5 || zone.x2 > W + 0.5 || zone.y2 > D + 0.5) return 'the wall';
+  if (zone.x1 < -0.5 || zone.y1 < -0.5 || zone.x2 > W + 0.5 || zone.y2 > D + 0.5) return Object.assign('the wall', {});
   for (const o of design.items) {
     if (o.uid === except.uid) continue;
     const s = spec(design, o);
     if (!s || s.shape === 'rug' || s.structure || (s.lift || 0) >= 100 || ignoreShapes.includes(s.shape)) continue;
-    if (rectsOverlap(zone, footprint(design, o))) return s.name.toLowerCase();
+    if (rectsOverlap(zone, footprint(design, o))) { blockedBy = o.uid; return s.name.toLowerCase(); }
   }
   return null;
 }
@@ -191,7 +193,7 @@ export function checks(design) {
   for (const door of design.items.filter(i => i.ref === 'door')) {
     const zone = frontZone(design, door, 90);
     const by = zoneBlocked(design, zone, door);
-    if (by && by !== 'the wall') out.push({ level: 'problem', text: `The door can't open fully: the ${by} is in the way.`, items: [door.uid] });
+    if (by && by !== 'the wall') out.push({ level: 'problem', text: `The door can't open fully: the ${by} is in the way.`, items: [door.uid, blockedBy] });
   }
 
   if (design.roomType === 'kitchen') {
@@ -217,7 +219,7 @@ export function checks(design) {
   if (design.roomType === 'bathroom') {
     for (const t of byRole('toilet')) {
       const by = zoneBlocked(design, frontZone(design, t, 60), t);
-      if (by) out.push({ level: 'problem', text: `The toilet needs about 60 cm of free space in front; the ${by} is in the way.`, items: [t.uid] });
+      if (by) out.push({ level: 'problem', text: `The toilet needs about 60 cm of free space in front; the ${by} is in the way.`, items: [t.uid, blockedBy].filter(Boolean) });
       const s = spec(design, t);
       const side = { ...footprint(design, t) };
       const sideways = t.rot === 0 || t.rot === 180;
@@ -228,7 +230,7 @@ export function checks(design) {
     }
     for (const b of byRole('basin')) {
       const by = zoneBlocked(design, frontZone(design, b, 70), b);
-      if (by) out.push({ level: 'tip', text: `Leave about 70 cm in front of the vanity; the ${by} is close.`, items: [b.uid] });
+      if (by) out.push({ level: 'tip', text: `Leave about 70 cm in front of the vanity; the ${by} is close.`, items: [b.uid, blockedBy].filter(Boolean) });
     }
   }
 
@@ -249,7 +251,7 @@ export function checks(design) {
   if (design.roomType === 'office') {
     for (const desk of byRole('desk')) {
       const by = zoneBlocked(design, frontZone(design, desk, 90), desk, ['chair']);
-      if (by) out.push({ level: 'tip', text: `Leave about 90 cm behind the desk to move your chair; the ${by} is in the way.`, items: [desk.uid] });
+      if (by) out.push({ level: 'tip', text: `Leave about 90 cm behind the desk to move your chair; the ${by} is in the way.`, items: [desk.uid, blockedBy].filter(Boolean) });
     }
   }
 
@@ -270,7 +272,8 @@ export function estimate(design) {
     lines.set(s.ref, line);
   }
   const list = [...lines.values()].sort((a, b) => b.total - a.total);
-  return { lines: list, total: list.reduce((a, l) => a + l.total, 0) };
+  const branded = [...new Map(design.items.map(i => spec(design, i)).filter(s => s && s.brand && !s.price).map(s => [s.ref, s])).values()];
+  return { lines: list, total: list.reduce((a, l) => a + l.total, 0), branded };
 }
 
 /** Check a design that came from outside (a saved file or the API). Returns an error message or null. */

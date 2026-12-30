@@ -34,6 +34,10 @@ function headers(extra = {}) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': CSP,
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    ...(process.env.HTTPS === '1' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
     ...extra,
   };
 }
@@ -78,9 +82,10 @@ function readBody(req) {
   });
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data'), writesPerMinute = 30 } = {}) {
+export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data'), writesPerMinute = 30, apiPerMinute = 300 } = {}) {
   const designsDir = join(dataDir, 'designs');
   const allowWrite = limiter(writesPerMinute);
+  const allowApi = limiter(apiPerMinute);
   const ready = mkdir(designsDir, { recursive: true });
 
   async function load(id) {
@@ -98,6 +103,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     await ready;
     const ip = req.socket.remoteAddress || '?';
     if (path === '/api/health') return send(res, 200, { ok: true });
+    if (!allowApi(ip)) return send(res, 429, { error: 'Too many requests. Wait a minute.' }, undefined, { 'Retry-After': '60' });
 
     if (path === '/api/designs' && req.method === 'POST') {
       if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
@@ -119,7 +125,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
       if (!record) return send(res, 404, { error: 'Design not found.' });
       if (req.method === 'GET') return send(res, 200, { id, updated: record.updated, design: record.design });
       if (req.method === 'PUT') {
-        if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+        if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' }, undefined, { 'Retry-After': '60' });
         const key = String(req.headers['x-edit-key'] || '');
         const ok = key && timingSafeEqual(hash(key), Buffer.from(record.keyHash, 'hex'));
         if (!ok) return send(res, 403, { error: 'You can view this design but not change it. Save a copy instead.' });

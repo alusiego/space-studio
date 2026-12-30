@@ -3,10 +3,14 @@ import { newDesign, addItem, place, rotate, checks, estimate, spec, invalid, uid
 import { createPlan } from './plan2d.js';
 import { LOGO } from './icons.js';
 import * as store from './storage.js';
+import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './settings.js';
+import { generate, EXAMPLES } from './jay.js';
+
+const S = getSettings();
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const money = n => fmtMoney(n, S);
 
 $('brand').innerHTML = LOGO;
 
@@ -28,15 +32,21 @@ function commit(before) {
 }
 function markDirty() {
   dirty = true;
-  store.saveDraft(designId || 'new-' + design.roomType, design);
+  if (S.autosave) store.saveDraft(designId || 'new-' + design.roomType, design);
   $('save-state').textContent = 'Unsaved changes';
   renderAll();
 }
 
 // ---------- Views ----------
+function snap(it) {
+  if (!S.snap || !it) return;
+  place(design, it, Math.round(it.x / S.snap) * S.snap, Math.round(it.y / S.snap) * S.snap);
+}
 const plan = createPlan($('plan'), {
+  labels: S.labels,
+  units: S.units,
   onSelect: id => select(id),
-  onMove: () => renderAll({ quick: true }),
+  onMove: it => { snap(it); renderAll({ quick: true }); },
   onMoveEnd: () => { commit(dragStart); dragStart = null; },
 });
 let dragStart = null;
@@ -46,10 +56,12 @@ let view = null;
 import('./view3d.js').then(m => {
   view = m.createView($('view3d'), {
     onSelect: id => select(id),
-    onMove: () => renderAll({ quick: true }),
+    onMove: it => { snap(it); renderAll({ quick: true }); },
     onMoveEnd: () => { commit(dragStart); dragStart = null; },
   });
   $('view3d').addEventListener('pointerdown', () => { dragStart = snapshot(); }, true);
+  view.setQuality(S.quality);
+  view.setLighting(S.lighting);
   renderAll();
 }).catch(err => {
   console.error(err);
@@ -83,8 +95,8 @@ function renderCatalog() {
   const group = (title, list) => list.length ? `<h3>${title}</h3>` + list.map(i => `
     <button type="button" data-ref="${esc(i.ref)}">
       <span class="swatch" style="background:${esc(i.color)}"></span>
-      <span><span class="nm">${esc(i.name)}</span><br><span class="sz">${i.w}×${i.d}×${i.h} cm</span></span>
-      <span class="pr">${i.price ? money(i.price) : ''}</span>
+      <span><span class="nm">${esc(i.name)}</span><br><span class="sz">${size3(i.w, i.d, i.h, S)}</span></span>
+      <span class="pr">${i.price ? money(i.price) : i.brand ? esc(i.brand) : ''}</span>
     </button>`).join('') : '';
   $('catalog').innerHTML = group(ROOMS[design.roomType].label, items.filter(i => !i.structure)) + group('Doors and windows', items.filter(i => i.structure))
     || '<p class="muted">Nothing matches that search.</p>';
@@ -100,10 +112,11 @@ function renderSelected() {
   $('selected').innerHTML = `
     <h2>Selected</h2>
     <p class="title">${esc(s.name)}</p>
-    <p class="meta">${s.w}×${s.d}×${s.h} cm${s.lift ? ` · ${s.lift} cm off the floor` : ''}${s.price ? ` · ${money(s.price)}` : ''}</p>
+    ${s.brand ? `<p class="meta" style="margin:0">${esc(s.note || '')} <a href="${esc(s.source)}" target="_blank" rel="noopener">Maker's page ↗</a></p>` : ''}
+    <p class="meta">${size3(s.w, s.d, s.h, S)}${s.lift ? ` · ${len(s.lift, S)} off the floor` : ''}${s.price ? ` · ${money(s.price)}` : ''}</p>
     <div class="row">
-      <label class="field">From left<input id="sel-x" type="number" step="1" value="${Math.round(it.x)}"></label>
-      <label class="field">From back<input id="sel-y" type="number" step="1" value="${Math.round(it.y)}"></label>
+      <label class="field">From left<input id="sel-x" type="number" step="any" value="${toUnit(it.x, S)}"></label>
+      <label class="field">From back<input id="sel-y" type="number" step="any" value="${toUnit(it.y, S)}"></label>
       ${s.structure ? '' : `<label class="field">Colour<input id="sel-color" type="color" value="${esc(it.color || s.color)}"></label>`}
     </div>
     <div class="actions">
@@ -111,7 +124,7 @@ function renderSelected() {
       <button class="btn small" id="sel-copy">Copy</button>
       <button class="btn small danger" id="sel-delete">Remove</button>
     </div>`;
-  const move = () => { const before = snapshot(); place(design, it, Number($('sel-x').value), Number($('sel-y').value)); commit(before); };
+  const move = () => { const before = snapshot(); place(design, it, fromUnit(Number($('sel-x').value), S), fromUnit(Number($('sel-y').value), S)); commit(before); };
   $('sel-x').addEventListener('change', move);
   $('sel-y').addEventListener('change', move);
   $('sel-color')?.addEventListener('change', e => { const before = snapshot(); it.color = e.target.value; commit(before); });
@@ -131,10 +144,11 @@ $('checks').addEventListener('click', e => {
 
 function renderEstimate() {
   const est = estimate(design);
-  if (!est.lines.length) { $('estimate').innerHTML = '<p class="muted">Nothing priced yet.</p>'; return; }
+  if (!est.lines.length && !est.branded.length) { $('estimate').innerHTML = '<p class="muted">Nothing priced yet.</p>'; return; }
   $('estimate').innerHTML = `<table><tbody>
     ${est.lines.map(l => `<tr><td>${l.qty} × ${esc(l.name)}</td><td>${money(l.total)}</td></tr>`).join('')}
-    <tr class="total"><td>Total</td><td>${money(est.total)}</td></tr></tbody></table>`;
+    <tr class="total"><td>Total</td><td>${money(est.total)}</td></tr></tbody></table>
+    ${est.branded.length ? `<p class="note">Plus ${est.branded.map(b => `<a href="${esc(b.source)}" target="_blank" rel="noopener">${esc(b.name)}</a>`).join(', ')}: check the maker for today's price.</p>` : ''}`;
 }
 
 // ---------- Actions ----------
@@ -179,6 +193,7 @@ document.addEventListener('keydown', e => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (!typing && (e.key === 'j' || e.key === 'J') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openJay(); return; }
   if (typing || !selected) return;
   const step = e.shiftKey ? 10 : 1;
   const keys = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
@@ -190,16 +205,16 @@ document.addEventListener('keydown', e => {
 
 // Room settings
 function roomInputs() {
-  $('room-w').value = design.room.w; $('room-d').value = design.room.d; $('room-h').value = design.room.h;
+  $('room-w').value = toUnit(design.room.w, S); $('room-d').value = toUnit(design.room.d, S); $('room-h').value = toUnit(design.room.h, S);
   $('wall-color').value = design.wallColor || '#f3efe7';
   $('floor').value = design.floor;
 }
 $('floor').innerHTML = Object.entries(FLOORS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
 for (const [id, key] of [['room-w', 'w'], ['room-d', 'd'], ['room-h', 'h']]) {
   $(id).addEventListener('change', e => {
-    const v = Math.round(Number(e.target.value));
+    const v = fromUnit(Number(e.target.value), S);
     const lo = key === 'h' ? 200 : 100, hi = key === 'h' ? 600 : 2000;
-    if (!Number.isFinite(v) || v < lo || v > hi) { toast(`Use a number between ${lo} and ${hi} cm.`); roomInputs(); return; }
+    if (!Number.isFinite(v) || v < lo || v > hi) { toast(`Use a size between ${len(lo, S)} and ${len(hi, S)}.`); roomInputs(); return; }
     const before = snapshot();
     design.room[key] = v;
     for (const it of design.items) place(design, it, it.x, it.y);
@@ -272,7 +287,43 @@ $('picture').onclick = () => {
   a.click();
 };
 
-window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty && S.warnOnLeave) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- Lighting ----------
+$('lighting').value = S.lighting;
+$('lighting').addEventListener('change', e => view?.setLighting(e.target.value));
+
+// ---------- JAY ----------
+const jay = $('jay');
+$('jay-examples').innerHTML = EXAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join('');
+$('jay-examples').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('jay-text').value = b.textContent; $('jay-text').focus(); } });
+function openJay(text) {
+  $('jay-reply').hidden = true;
+  if (text) $('jay-text').value = text;
+  if (!jay.open) jay.showModal();
+  $('jay-text').focus();
+}
+$('jay-open').onclick = () => openJay();
+$('jay-form').addEventListener('submit', e => {
+  if (e.submitter?.value !== 'default') return;
+  e.preventDefault();
+  const text = $('jay-text').value.trim();
+  if (text.length < 3) { $('jay-text').focus(); return; }
+  askJay(text);
+});
+function askJay(text) {
+  const { design: made, reply } = generate(text);
+  const before = snapshot();
+  if (S.jayMode === 'new' && designId) { designId = null; history.replaceState(null, '', `?room=${made.roomType}`); }
+  design = made;
+  selected = null;
+  afterLoad();
+  commit(before);
+  if (view) view.resetCamera();
+  $('jay-reply').textContent = reply;
+  $('jay-reply').hidden = false;
+  toast('JAY designed your room. Undo brings back what you had.');
+}
 
 let toastTimer;
 function toast(msg) {
@@ -304,12 +355,16 @@ async function start() {
     }
   }
   if (!design) {
-    const room = ROOMS[params.get('room')] ? params.get('room') : 'kitchen';
+    const room = ROOMS[params.get('room')] ? params.get('room') : S.defaultRoom;
     const draft = store.loadDraft('new-' + room);
     design = draft && !invalid(draft.design) ? draft.design : newDesign(room);
     if (draft) { dirty = true; $('save-state').textContent = 'Unsaved changes'; }
   }
   afterLoad();
   renderAll();
+  const mode = S.defaultView;
+  if (mode !== 'split') document.querySelector(`.view-tabs button[data-mode="${mode}"]`)?.click();
+  if (params.get('add') && itemsFor(design.roomType).some(i => i.ref === params.get('add'))) { addFromCatalog(params.get('add')); history.replaceState(null, '', location.pathname + (designId ? `?id=${designId}` : `?room=${design.roomType}`)); }
+  if (params.get('jay')) { openJay(params.get('jay').slice(0, 500)); askJay(params.get('jay').slice(0, 500)); history.replaceState(null, '', location.pathname + `?room=${design.roomType}`); }
 }
 start();

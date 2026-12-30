@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · My Next Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="./" id="brand"></a>
+  <nav>
+    <a class="btn ghost" href="./catalog">Catalog</a>
+    <a class="btn primary" href="./planner">Open planner</a>
+  </nav>
+</header>
+<main class="settings">
+  <aside class="settings-nav" aria-label="Settings sections">
+    <a href="#general">General</a>
+    <a href="#appearance">Appearance</a>
+    <a href="#planner">Planner</a>
+    <a href="#threed">3D and lighting</a>
+    <a href="#jay">JAY assistant</a>
+    <a href="#saving">Saving</a>
+    <a href="#data">Privacy and data</a>
+    <a href="#shortcuts">Keyboard shortcuts</a>
+  </aside>
+  <form id="form" class="settings-body">
+    <h1>Settings</h1>
+    <p class="muted">Changes save straight away, on this device.</p>
+
+    <section id="general" class="card">
+      <h2>General</h2>
+      <label class="setting"><span><strong>Units</strong><small>How sizes are shown and typed.</small></span>
+        <select name="units"><option value="cm">Centimetres</option><option value="in">Feet and inches</option></select></label>
+      <label class="setting"><span><strong>Currency</strong><small>Guide prices are in US dollars. Pick a currency and type today's rate to see them converted.</small></span>
+        <select name="currency" id="currency"></select></label>
+      <label class="setting" id="rate-row"><span><strong>Exchange rate</strong><small>How much 1 US dollar is in your currency. Leave empty to keep showing dollars.</small></span>
+        <input name="rate" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 1500"></label>
+    </section>
+
+    <section id="appearance" class="card">
+      <h2>Appearance</h2>
+      <label class="setting"><span><strong>Theme</strong><small>Follow your device, or pick one.</small></span>
+        <select name="theme"><option value="system">Same as device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label class="setting"><span><strong>Text size</strong></span>
+        <select name="textSize"><option value="normal">Normal</option><option value="large">Large</option></select></label>
+      <label class="setting"><span><strong>Reduce motion</strong><small>Turn off animations.</small></span>
+        <input name="reduceMotion" type="checkbox" role="switch"></label>
+    </section>
+
+    <section id="planner" class="card">
+      <h2>Planner</h2>
+      <label class="setting"><span><strong>Start new designs as</strong></span><select name="defaultRoom" id="default-room"></select></label>
+      <label class="setting"><span><strong>Default view</strong></span>
+        <select name="defaultView"><option value="split">Plan + 3D</option><option value="plan">Plan only</option><option value="3d">3D only</option></select></label>
+      <label class="setting"><span><strong>Snap when dragging</strong><small>Moves in neat steps.</small></span>
+        <select name="snap"><option value="0">Off</option><option value="1">1 cm</option><option value="5">5 cm</option><option value="10">10 cm</option></select></label>
+      <label class="setting"><span><strong>Show names on the plan</strong></span><input name="labels" type="checkbox" role="switch"></label>
+    </section>
+
+    <section id="threed" class="card">
+      <h2>3D and lighting</h2>
+      <label class="setting"><span><strong>Starting light</strong><small>You can switch any time in the planner.</small></span>
+        <select name="lighting"><option value="day">Daylight</option><option value="golden">Golden hour</option><option value="evening">Evening</option><option value="night">Night</option></select></label>
+      <label class="setting"><span><strong>3D quality</strong><small>Use "Faster" on older phones and laptops.</small></span>
+        <select name="quality"><option value="high">Best looking</option><option value="low">Faster</option></select></label>
+    </section>
+
+    <section id="jay" class="card">
+      <h2>JAY assistant</h2>
+      <label class="setting"><span><strong>When JAY designs a room</strong></span>
+        <select name="jayMode"><option value="replace">Replace what I'm working on (you can undo)</option><option value="new">Start a new design</option></select></label>
+    </section>
+
+    <section id="saving" class="card">
+      <h2>Saving</h2>
+      <label class="setting"><span><strong>Keep unsaved work on this device</strong><small>If the browser closes, you pick up where you left off.</small></span><input name="autosave" type="checkbox" role="switch"></label>
+      <label class="setting"><span><strong>Warn before leaving with unsaved changes</strong></span><input name="warnOnLeave" type="checkbox" role="switch"></label>
+    </section>
+
+    <section id="data" class="card">
+      <h2>Privacy and data</h2>
+      <p class="muted">There's no account yet: your designs and edit keys live in this browser. Anyone you share a link with can view that design, but not change it.</p>
+      <div class="setting-actions">
+        <button type="button" class="btn" id="export">Download my designs</button>
+        <button type="button" class="btn" id="reset">Reset settings</button>
+        <button type="button" class="btn danger" id="forget">Forget this device</button>
+      </div>
+      <p class="muted" style="margin-top:8px"><small>"Forget this device" removes your edit keys, drafts and settings from this browser. Saved designs stay online, but you won't be able to change them from here.</small></p>
+    </section>
+
+    <section id="shortcuts" class="card">
+      <h2>Keyboard shortcuts</h2>
+      <dl class="keys">
+        <dt><kbd>R</kbd></dt><dd>Turn the selected item</dd>
+        <dt><kbd>Delete</kbd></dt><dd>Remove the selected item</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Nudge 1 cm (hold Shift for 10 cm)</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo (add Shift to redo)</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save</dd>
+        <dt><kbd>J</kbd></dt><dd>Ask JAY</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Deselect</dd>
+      </dl>
+    </section>
+  </form>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./settings-page.js"></script>
+</body>
+</html>

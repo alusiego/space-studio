@@ -2,6 +2,10 @@
 
 Design any room before you buy a thing. My Next Space Studio is a free browser room planner for **kitchens, bathrooms, baby nurseries and home offices**.
 
+- **JAY, the design assistant:** describe your room in plain words and JAY builds a full, editable layout. It respects your size, style, wishes and budget, and leaves out anything that won't fit safely.
+- **Real-brand catalog** (Panasonic, Samsung, IKEA and more to come) with sizes from each maker's published specs and links to the source. 3D models are drawn at the real size.
+- **Lighting modes:** daylight, golden hour, evening and night, with real ceiling lights.
+- **Settings:** units (cm, or feet and inches), currency, theme (light or dark), text size, reduced motion, snapping, labels, default room and view, 3D quality, JAY behaviour, autosave, data export and "forget this device".
 - **2D floor plan + live 3D view.** Drag furniture in either view; wall pieces snap flat to the nearest wall.
 - **Smart design checks** for each room:
   - clashes;
@@ -22,7 +26,7 @@ You need Node.js 20 or newer. There are no packages to install.
 
 ```sh
 npm start        # http://127.0.0.1:3000
-npm test         # 17 tests: room logic + server
+npm test         # 21 tests: room logic, JAY and server
 ```
 
 Settings (environment variables):
@@ -32,6 +36,7 @@ Settings (environment variables):
 | `PORT` | `3000` | Port to listen on |
 | `HOST` | `127.0.0.1` | Use `0.0.0.0` inside Docker |
 | `DATA_DIR` | `./data` | Where saved designs are kept |
+| `HTTPS` | (off) | Set to `1` behind HTTPS to send the HSTS header |
 
 ## How it's built
 
@@ -41,6 +46,9 @@ Settings (environment variables):
 - `public/plan2d.js`: the SVG floor plan.
 - `public/view3d.js`: the 3D view, using [three.js](https://threejs.org) (bundled in `public/vendor/`, MIT licence).
 - `public/planner.js`: the planner page: undo, save, share, picture.
+- `public/jay.js`: JAY. Reads a description into a brief, lays out the room, then tidies it until it passes the checks. Rule-based for now; a language model can be added behind the same `read()` brief.
+- `public/settings.js`: settings, units and currency helpers.
+- `public/catalog-page.js`: the catalog page.
 
 ## Roadmap
 

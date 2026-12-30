@@ -20,9 +20,11 @@
       <button class="btn ghost small" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
       <button class="btn ghost small" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
     </div>
+    <button class="btn small jay-btn" id="jay-open" title="Describe a room and JAY designs it (J)"><span class="jay-dot"></span>Ask JAY</button>
     <button class="btn small" id="picture" title="Download a picture of the 3D view">Picture</button>
     <button class="btn small" id="share">Share</button>
     <button class="btn primary small" id="save">Save</button>
+    <a class="btn ghost small" href="./settings" title="Settings" aria-label="Settings">⚙</a>
   </header>
 
   <div class="workspace">
@@ -53,6 +55,10 @@
         <button data-mode="split" aria-pressed="true">Plan + 3D</button>
         <button data-mode="plan" aria-pressed="false">Plan</button>
         <button data-mode="3d" aria-pressed="false">3D</button>
+        <label class="sr-only" for="lighting">Lighting</label>
+        <select class="light-select" id="lighting">
+          <option value="day">☀ Daylight</option><option value="golden">◐ Golden hour</option><option value="evening">◑ Evening</option><option value="night">☾ Night</option>
+        </select>
         <span class="hint">Drag to move · R to turn · Delete to remove</span>
       </div>
       <div class="views" id="views" data-mode="split">
@@ -75,6 +81,21 @@
     </aside>
   </div>
 </div>
+<dialog class="jay" id="jay">
+  <form method="dialog" id="jay-form">
+    <div class="jay-head"><span class="jay-dot" style="width:28px;height:28px"></span><div><h2>Hi, I'm JAY</h2><p>Tell me about your room in your own words. I'll design it, and you can change anything after.</p></div></div>
+    <div class="jay-body">
+      <label class="sr-only" for="jay-text">Describe your room</label>
+      <textarea id="jay-text" maxlength="500" placeholder="e.g. A bright 4 by 3.5 metre kitchen with an island and lots of storage, budget $9,000"></textarea>
+      <div class="jay-examples" id="jay-examples"></div>
+      <div class="jay-reply" id="jay-reply" hidden></div>
+      <div class="jay-actions">
+        <button class="btn" value="cancel" formnovalidate>Close</button>
+        <button class="btn primary" id="jay-go" value="default">Design it</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="./planner.js"></script>
 </body>

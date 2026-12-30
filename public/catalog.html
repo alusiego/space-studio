@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalog · My Next Space Studio</title>
+<meta name="description" content="Furniture and appliances for kitchens, bathrooms, nurseries and home offices, with real sizes from the makers.">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="./" id="brand"></a>
+  <nav>
+    <a class="btn ghost" href="./settings" aria-label="Settings">⚙</a>
+    <a class="btn primary" href="./planner">Open planner</a>
+  </nav>
+</header>
+<main class="cat-wrap">
+  <div class="cat-top">
+    <h1>Catalog</h1>
+    <div class="cat-filters" id="filters" role="group" aria-label="Filter by room"></div>
+    <button class="chip" id="brands-only" aria-pressed="false">Real brands only</button>
+    <label class="sr-only" for="q">Search the catalog</label>
+    <input class="cat-search" id="q" type="search" placeholder="Search: fridge, crib, Samsung…">
+  </div>
+  <div class="cat-grid" id="grid"></div>
+  <p class="cat-note">Branded sizes come from each maker's published specs (follow "Maker's page" to check). Pictures are our own drawings at the real size. Prices change, so branded items link to the maker instead of showing a price. Guide prices for unbranded items are in USD.</p>
+</main>
+<script type="module" src="./catalog-page.js"></script>
+</body>
+</html>

@@ -18,12 +18,13 @@ after(async () => { server.close(); await rm(dir, { recursive: true, force: true
 const json = (method, path, body, headers = {}) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 test('pages and scripts are served with security headers', async () => {
-  for (const [path, type] of [['/', 'text/html'], ['/planner', 'text/html'], ['/planner.js', 'text/javascript'], ['/vendor/three.module.js', 'text/javascript'], ['/styles.css', 'text/css']]) {
+  for (const [path, type] of [['/', 'text/html'], ['/planner', 'text/html'], ['/catalog', 'text/html'], ['/settings', 'text/html'], ['/planner.js', 'text/javascript'], ['/vendor/three.module.js', 'text/javascript'], ['/styles.css', 'text/css']]) {
     const res = await fetch(base + path);
     assert.equal(res.status, 200, path);
     assert.ok(res.headers.get('content-type').startsWith(type), path);
     assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(res.headers.get('permissions-policy'), /camera=\(\)/);
   }
   assert.equal((await fetch(base + '/nope')).status, 404);
   assert.equal((await fetch(base + '/..%2fserver.mjs')).status, 404);
@@ -81,5 +82,16 @@ test('saving is rate limited', async () => {
   assert.equal((await post()).status, 201);
   assert.equal((await post()).status, 201);
   assert.equal((await post()).status, 429);
+  app.close();
+});
+
+test('the API as a whole is rate limited too', async () => {
+  const app = createApp({ dataDir: dir, apiPerMinute: 3 });
+  await new Promise(ok => app.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${app.address().port}/api/designs/abcdefghij`;
+  for (let i = 0; i < 3; i++) assert.equal((await fetch(url)).status, 404);
+  const r = await fetch(url);
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('retry-after'), '60');
   app.close();
 });

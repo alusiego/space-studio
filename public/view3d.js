@@ -72,6 +72,20 @@ function build(s, color) {
       box(g, w * .8, h * .45, 1, 0, h * .2, d / 2 + .5, mat('#202326'));
       break;
     }
+    case 'oven': {
+      box(g, w, h - 4, d - 2, 0, 0, -1, mat('#ffffff'));
+      box(g, w, 4, d, 0, h - 4, 0, counter);
+      box(g, w - 4, 58, 2, 0, 18, d / 2 - 1, body);
+      box(g, w - 14, 34, 1, 0, 26, d / 2 + .2, mat('#0c0d0f', { roughness: .15, metalness: .3 }));
+      box(g, w - 12, 1.6, 3, 0, 72, d / 2 + 1.5, metal);
+      break;
+    }
+    case 'microwave': {
+      box(g, w, h, d, 0, 0, 0, body);
+      box(g, w * .66, h - 6, 1, -w * .14, 3, d / 2 + .4, mat('#0c0d0f', { roughness: .15 }));
+      box(g, w * .22, h - 8, 1, w * .36, 4, d / 2 + .4, mat('#3b3f44'));
+      break;
+    }
     case 'island': {
       box(g, w - 20, h - 4, d - 10, 0, 0, -5, body);
       box(g, w, 4, d, 0, h - 4, 0, counter);
@@ -230,12 +244,49 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   controls.maxPolarAngle = Math.PI * .49;
   controls.minDistance = 120; controls.maxDistance = 2200;
 
-  scene.add(new THREE.HemisphereLight('#fffaf0', '#b9ad9c', 1.1));
+  const sky = new THREE.HemisphereLight('#fffaf0', '#b9ad9c', 1.1);
+  scene.add(sky);
   const sun = new THREE.DirectionalLight('#fff3e0', 1.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
   scene.add(sun, sun.target);
+
+  // Ceiling lights, used in the evening and at night.
+  const lamps = new THREE.Group();
+  scene.add(lamps);
+  let lighting = 'day', quality = 'high';
+  const LIGHTING = {
+    day: { bg: '#efebe3', sky: ['#fffaf0', '#b9ad9c', 1.1], sun: ['#fff3e0', 1.6], sunAt: [-.4, 2.4, .9], lamps: 0, exposure: 1.05 },
+    golden: { bg: '#f1e2cf', sky: ['#ffe2bf', '#8f7a66', .75], sun: ['#ffb46b', 2.2], sunAt: [-1.4, .9, .6], lamps: 0, exposure: 1.08 },
+    evening: { bg: '#2c3038', sky: ['#9fb0c8', '#3b3530', .35], sun: ['#ffd7a8', .25], sunAt: [-.6, 2, .6], lamps: 1.1, exposure: 1.1 },
+    night: { bg: '#15181d', sky: ['#5d6b85', '#1d1b19', .12], sun: ['#9fb3d9', .08], sunAt: [.5, 2, -.4], lamps: 1.7, exposure: 1.15 },
+  };
+  function applyLighting() {
+    const L = LIGHTING[lighting] || LIGHTING.day;
+    scene.background = new THREE.Color(L.bg);
+    sky.color.set(L.sky[0]); sky.groundColor.set(L.sky[1]); sky.intensity = L.sky[2];
+    sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
+    renderer.toneMappingExposure = L.exposure;
+    renderer.shadowMap.enabled = quality !== 'low';
+    if (design) {
+      const { w: W, d: D, h: H } = design.room;
+      sun.position.set(W * L.sunAt[0], H * L.sunAt[1], D * L.sunAt[2]);
+      lamps.clear();
+      if (L.lamps) {
+        const nx = Math.max(1, Math.round(W / 220)), nz = Math.max(1, Math.round(D / 220));
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          const x = -W / 2 + (i + .5) * W / nx, z = -D / 2 + (j + .5) * D / nz;
+          const bulb = new THREE.PointLight('#ffd9a8', L.lamps * 9000, Math.max(W, D) * 1.6, 2);
+          bulb.position.set(x, H - 25, z);
+          const shade = new THREE.Mesh(new THREE.CylinderGeometry(14, 18, 8, 24), new THREE.MeshStandardMaterial({ color: '#fff3dc', emissive: '#ffd9a8', emissiveIntensity: 1.2 }));
+          shade.position.set(x, H - 6, z);
+          lamps.add(bulb, shade);
+        }
+      }
+    }
+    renderer.setPixelRatio(quality === 'low' ? 1 : Math.min(2, window.devicePixelRatio || 1));
+  }
 
   const roomGroup = new THREE.Group(), itemsGroup = new THREE.Group();
   scene.add(roomGroup, itemsGroup);
@@ -300,7 +351,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   function render(d, sel) {
     design = d; selected = sel;
     const key = JSON.stringify([d.room, d.wallColor, d.floor]);
-    if (key !== roomKey) { buildRoom(d); roomKey = key; if (!framed) { frame(); framed = true; } }
+    if (key !== roomKey) { buildRoom(d); roomKey = key; applyLighting(); if (!framed) { frame(); framed = true; } }
     itemsGroup.clear(); byUid.clear();
     for (const it of d.items) {
       const s = spec(d, it);
@@ -374,6 +425,8 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     render,
     resize,
     resetCamera: frame,
+    setLighting(mode) { lighting = LIGHTING[mode] ? mode : 'day'; applyLighting(); },
+    setQuality(q) { quality = q === 'low' ? 'low' : 'high'; applyLighting(); resize(); },
     snapshot() { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
     stop() { running = false; },
   };

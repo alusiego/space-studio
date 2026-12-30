@@ -28,6 +28,10 @@ export const ROOMS = {
       { ref: 'dishwasher', name: 'Dishwasher 60', w: 60, d: 58, h: 85, price: 550, color: '#d9dde2', shape: 'appliance', wall: true },
       { ref: 'island', name: 'Kitchen island', w: 180, d: 90, h: 92, price: 1800, color: '#3f5a73', shape: 'island' },
       { ref: 'stool', name: 'Bar stool', w: 40, d: 40, h: 75, price: 120, color: '#8a6a4a', shape: 'stool' },
+      { ref: 'pana-nr-bx471', brand: 'Panasonic', model: 'NR-BX471', name: 'Panasonic NR-BX471 fridge', w: 68.6, d: 69.5, h: 179, color: '#c9ced3', shape: 'appliance', wall: true, role: 'fridge', note: '2-door bottom freezer. 686 × 695 × 1790 mm.', source: 'https://www.panasonic.com/ph/consumer/kitchen-appliance/refrigerator/2-door-bottom-freezer-refrigerator/nr-bx471cpsp.html' },
+      { ref: 'sam-nv7b44205ak', brand: 'Samsung', model: 'NV7B44205AK', name: 'Samsung Dual Cook oven, in base unit', w: 60, d: 60, h: 90, color: '#1d2023', shape: 'oven', wall: true, role: 'stove', note: 'Built-in oven 595 × 596 × 570 mm, shown in a 60 cm base housing.', source: 'https://markselectrical.co.uk/nv7b44205ak/u4_samsung-built-in-electric-single-oven' },
+      { ref: 'sam-ms23k3513', brand: 'Samsung', model: 'MS23K3513AS', name: 'Samsung 23 L microwave', w: 48.9, d: 37.4, h: 27.5, lift: 92, color: '#2a2d31', shape: 'microwave', wall: true, note: 'Freestanding, sits on the worktop. 489 × 275 × 374 mm.', source: 'https://www.samsung.com/africa_en/microwave-ovens/solo/microwave-solo-ms23k3513ak-eu' },
+      { ref: 'ikea-metod-60', brand: 'IKEA', model: 'METOD 60×60×80', name: 'IKEA METOD base cabinet 60', w: 60, d: 60, h: 92, color: '#ffffff', shape: 'cabinet', wall: true, note: 'Frame 60 × 60 × 80 cm; shown with 8 cm legs and a worktop.', source: 'https://www.ikea.com/sg/en/p/metod-base-cabinet-white-90270889/' },
     ],
   },
   bathroom: {
@@ -62,6 +66,8 @@ export const ROOMS = {
       { ref: 'toy-box', name: 'Toy storage', w: 80, d: 40, h: 60, price: 110, color: '#f0c987', shape: 'cabinet', wall: true },
       { ref: 'shelf', name: 'Wall shelf', w: 80, d: 20, h: 4, lift: 140, price: 45, color: '#e9d8c4', shape: 'shelf', wall: true, role: 'wall-shelf' },
       { ref: 'rug', name: 'Round rug', w: 140, d: 140, h: 1, price: 90, color: '#d9c7e8', shape: 'rug' },
+      { ref: 'ikea-sniglar-us', brand: 'IKEA', model: 'SNIGLAR 70×132', name: 'IKEA SNIGLAR crib (US size)', w: 137, d: 74, h: 84, color: '#e2c9a2', shape: 'crib', role: 'crib', note: 'Beech. Outside 137 × 74 × 84 cm, for a 70 × 132 cm mattress.', source: 'https://www.ikea.com/ca/en/p/sniglar-crib-beech-50248541/' },
+      { ref: 'ikea-sniglar-eu', brand: 'IKEA', model: 'SNIGLAR 60×120', name: 'IKEA SNIGLAR cot (EU size)', w: 124, d: 66, h: 80, color: '#e2c9a2', shape: 'crib', role: 'crib', note: 'Beech. Outside 124 × 66 × 80 cm, for a 60 × 120 cm mattress.', source: 'https://www.ikea.com/ee/en/p/sniglar-cot-beech-30248537/' },
     ],
   },
   office: {
@@ -98,4 +104,11 @@ export function itemsFor(roomType) {
 
 export function findItem(roomType, ref) {
   return itemsFor(roomType).find(i => i.ref === ref) || null;
+}
+
+/** Every item in every room, with its room, for the catalog page. */
+export function allItems() {
+  const out = [];
+  for (const [room, r] of Object.entries(ROOMS)) for (const i of r.items) out.push({ ...i, room, roomLabel: r.label });
+  return out;
 }
