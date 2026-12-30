@@ -1,5 +1,8 @@
-# Replace yourdomain.com with your real domain (twice).
-yourdomain.com, www.yourdomain.com {
+getmynextspace.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3000
+}
+
+www.getmynextspace.com {
+	redir https://getmynextspace.com{uri} permanent
 }
