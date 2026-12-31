@@ -3,6 +3,7 @@
 // lift = height above the floor (for wall-mounted things like wall cabinets or mirrors).
 // wall = true means the item snaps flat against the nearest wall.
 // onTop = true means it sits on a worktop (the checker warns if nothing is under it).
+// blind = length (cm) at the corner end with no door: that part is meant to sit behind the cabinets on the other wall.
 // price = rough guide price in USD, used for the estimate list.
 
 export const STRUCTURE = [
@@ -21,11 +22,13 @@ export const ROOMS = Object.assign(Object.create(null), {
     items: [
       { ref: 'base-30', name: 'Base cabinet 30', w: 30, d: 60, h: 90, price: 210, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'base-45', name: 'Base cabinet 45', w: 45, d: 60, h: 90, price: 270, color: '#ffffff', shape: 'cabinet', wall: true },
+      { ref: 'corner-blind', name: 'Blind corner cabinet 105', w: 105, d: 60, h: 90, price: 540, color: '#ffffff', shape: 'cabinet', wall: true, blind: 60, note: 'Goes in a corner: the hidden 60 cm sits behind the cabinets on the other wall, the door is on the open 45 cm.' },
       { ref: 'base-60', name: 'Base cabinet 60', w: 60, d: 60, h: 90, price: 320, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'base-90', name: 'Base cabinet 90', w: 90, d: 60, h: 90, price: 420, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'drawers-60', name: 'Drawer unit 60', w: 60, d: 60, h: 90, price: 460, color: '#ffffff', shape: 'drawers', wall: true },
       { ref: 'sink-90', name: 'Sink unit 90', w: 90, d: 60, h: 90, price: 610, color: '#ffffff', shape: 'sink', wall: true, role: 'sink' },
       { ref: 'wall-30', name: 'Wall cabinet 30', w: 30, d: 35, h: 72, lift: 145, price: 150, color: '#ffffff', shape: 'cabinet', wall: true },
+      { ref: 'wall-45', name: 'Wall cabinet 45', w: 45, d: 35, h: 72, lift: 145, price: 185, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'wall-60', name: 'Wall cabinet 60', w: 60, d: 35, h: 72, lift: 145, price: 220, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'wall-90', name: 'Wall cabinet 90', w: 90, d: 35, h: 72, lift: 145, price: 290, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'tall-60', name: 'Tall pantry 60', w: 60, d: 60, h: 220, price: 780, color: '#ffffff', shape: 'cabinet', wall: true },
@@ -96,11 +99,17 @@ export const ROOMS = Object.assign(Object.create(null), {
 });
 
 export const FLOORS = Object.assign(Object.create(null), {
-  oak: { label: 'Light oak', color: '#d8b98c' },
-  walnut: { label: 'Walnut', color: '#8a6446' },
+  oak: { label: 'Light oak planks', color: '#d8b98c' },
+  walnut: { label: 'Walnut planks', color: '#8a6446' },
+  'herringbone-oak': { label: 'Herringbone oak', color: '#d2b07f' },
+  'ash-planks': { label: 'Pale ash planks', color: '#e2d3b8' },
   tile: { label: 'Grey tile', color: '#c9cdd1' },
+  'marble-tile': { label: 'Marble tile', color: '#ecebe7' },
+  checker: { label: 'Black and white checker', color: '#9a9a98' },
   carpet: { label: 'Soft carpet', color: '#e4d9cc' },
   concrete: { label: 'Concrete', color: '#a9a9a6' },
+  'polished-concrete': { label: 'Polished concrete', color: '#b4b3af' },
+  terrazzo: { label: 'Terrazzo', color: '#e6e1d8' },
 });
 
 export function itemsFor(roomType) {

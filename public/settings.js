@@ -12,7 +12,7 @@ export const DEFAULTS = {
   defaultView: 'split',   // 'split' | 'plan' | '3d'
   snap: 5,                // 0 (off), 1, 5 or 10 cm
   labels: true,           // item names on the plan
-  lighting: 'day',        // 'day' | 'golden' | 'evening' | 'night'
+  lighting: 'day',        // 'day' | 'overcast' | 'golden' | 'studio' | 'office' | 'evening' | 'night' | 'candle'
   quality: 'high',        // 'high' | 'low'
   jayMode: 'replace',     // 'replace' current design or 'new' design
   autosave: true,         // keep unsaved changes on this device

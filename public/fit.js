@@ -7,7 +7,7 @@
 //   span    [start, end] of an item along its wall
 //   layer   'base' = things standing on the floor below worktop height; 'upper' = wall cabinets, shelves.
 //           Tall units (pantry, fridge) are in both layers.
-import { spec, footprint, place, addItem } from './design.js';
+import { spec, footprint, place, addItem, frontZone } from './design.js';
 import { itemsFor } from './catalog.js';
 
 export const SNAP_DISTANCE = 12;   // cm: how close an edge must be before it clicks into place
@@ -71,7 +71,13 @@ export function limits(design, wall, layer) {
     return deepest;
   };
   const start = block(ends[0]), end = block(ends[1]);
-  return { start, end: L - end, startCorner: start > 0, endCorner: end > 0, length: L };
+  // What sits in each corner on the side wall: a low base cabinet (a real corner cabinet) or something tall like a fridge.
+  const kind = ([side, corner]) => {
+    const near = wallRun(design, side, layer).filter(({ a }) => Math.min(Math.abs(a[0] - corner), Math.abs(a[1] - corner)) < CORNER_REACH);
+    if (!near.length) return null;
+    return near.some(p => p.s.h > 100 || p.s.role === 'fridge') ? 'tall' : 'base';
+  };
+  return { start, end: L - end, startCorner: start > 0, endCorner: end > 0, startKind: kind(ends[0]), endKind: kind(ends[1]), length: L };
 }
 
 // ---------- Snapping while dragging ----------
@@ -177,7 +183,7 @@ function clashes(design, item) {
 /** Cabinets JAY/fitting may use to fill a run, widest first. */
 export function fillers(roomType, layer) {
   return itemsFor(roomType)
-    .filter(s => s.wall && !s.brand && !s.structure && !s.role && (s.shape === 'cabinet' || s.shape === 'drawers'))
+    .filter(s => s.wall && !s.brand && !s.structure && !s.role && !s.blind && (s.shape === 'cabinet' || s.shape === 'drawers'))
     .filter(s => layer === 'upper' ? (s.lift || 0) >= 100 : !s.lift && s.h <= 95)
     .sort((a, b) => b.w - a.w);
 }
@@ -303,7 +309,8 @@ export function fitChecks(design, fmt = CM) {
         if (g < -0.5) return; // overlaps are reported elsewhere
         const cabinetish = p => p && !p.stop && ['cabinet', 'drawers', 'appliance', 'sink', 'range', 'oven'].includes(p.s.shape);
         // Next to a corner cabinet the right gap is about 5 cm, so doors and drawer handles don't hit each other.
-        const cornerSide = cornerLeft && cabinetish(right) ? right : cornerRight && cabinetish(left) ? left : null;
+        // Only a real corner cabinet (a low base unit) counts; a fridge or tall unit in the corner is an access problem, checked below.
+        const cornerSide = cornerLeft && lim.startKind === 'base' && cabinetish(right) ? right : cornerRight && lim.endKind === 'base' && cabinetish(left) ? left : null;
         if (cornerSide) {
           if (g >= 3 && g <= 7 || g >= SMALL_GAP) return;
           const by = cornerSide === right ? 5 - g : g - 5;
@@ -314,6 +321,8 @@ export function fitChecks(design, fmt = CM) {
         if (g > TOLERANCE && g < SMALL_GAP) {
           const p = right && !right.stop ? right : left && !left.stop ? left : null;
           if (!p) return;
+          // Up to 10 cm against a plain wall is a normal filler strip (and gives a fridge door room to swing).
+          if ((!left || !right) && !(cornerLeft || cornerRight) && g <= 10) return;
           const ops = moveAlong(design, p.it, p === right ? -g : g);
           const what = !left || !right ? 'the wall' : (p === right ? lc(left.s) : lc(right.s));
           out.push({ level: 'tip', kind: 'gap', text: `${fmt(g)} gap on the ${where} between the ${lc(p.s)} and ${what}. Close it, or plan a filler strip.`, items: [p.it.uid], fix: ops && { label: 'Close the gap', ops, auto: true } });
@@ -372,34 +381,179 @@ export function fitChecks(design, fmt = CM) {
     }
   }
 
-  // 5. Kitchen safety and comfort.
+  // 5. Real-life use: every door and drawer must open, and there must be room to stand in front.
+  //    This is what overlap checks miss: a cabinet that doesn't touch the fridge can still sit right in front of its door.
+  const zones = [];
+  for (const it of design.items) {
+    const s = spec(design, it);
+    const o = s && opening(s, it);
+    if (!o) continue;
+    const zone = frontZone(design, it, o.depth);
+    if (s.blind && s.wall) {
+      // A blind corner cabinet's hidden end sits behind the other run on purpose: only its open part needs clear floor.
+      const [a1, a2] = span(design, it), L = wallLength(design, it.rot), along = it.rot === 0 || it.rot === 180;
+      const atStart = a1 <= L - a2;
+      if (along) { if (atStart) zone.x1 = Math.min(zone.x2, a1 + s.blind); else zone.x2 = Math.max(zone.x1, a2 - s.blind); }
+      else if (atStart) zone.y1 = Math.min(zone.y2, a1 + s.blind); else zone.y2 = Math.max(zone.y1, a2 - s.blind);
+    }
+    zones.push({ it, s, o, zone });
+    const { w: W, d: D } = design.room;
+    if (zone.x1 < -0.5 || zone.y1 < -0.5 || zone.x2 > W + 0.5 || zone.y2 > D + 0.5) {
+      out.push({ level: 'problem', kind: 'access', text: `The ${lc(s)} faces a wall with no room to open its ${o.what}.`, items: [it.uid] });
+      continue;
+    }
+    for (const b of design.items) {
+      if (b.uid === it.uid) continue;
+      const sb = spec(design, b);
+      if (!sb || sb.shape === 'rug' || sb.structure || sb.onTop || (sb.lift || 0) >= 90) continue;
+      if (!rectsTouch(zone, footprint(design, b))) continue;
+      const movable = ['stool', 'chair'].includes(sb.shape);
+      const fix = movable ? null : clearZoneOps(design, b, zone);
+      out.push({
+        level: movable || o.soft ? 'tip' : 'problem', kind: 'access',
+        text: movable
+          ? `The ${lc(sb)} is in front of the ${lc(s)}. Fine to move it each time, but it's in the way.`
+          : o.soft
+            ? `The ${lc(sb)} is in front of the ${lc(s)}, so it's hard to reach (leave about ${fmt(o.depth)} clear).`
+            : `The ${lc(s)} can't be used: the ${lc(sb)} is in front of it, so its ${o.what} can't open (it needs about ${fmt(o.depth)} clear in front).`,
+        items: [it.uid, b.uid], fix: fix && { label: `Move the ${lc(sb)} out of the way`, ops: fix },
+      });
+    }
+  }
+
+  // 6. Doors that hit each other: appliance doors, and the room door swinging into them.
+  const swingers = zones.filter(z => z.o.appliance);
+  for (let i = 0; i < swingers.length; i++) for (let j = i + 1; j < swingers.length; j++) {
+    const a = swingers[i], b = swingers[j];
+    if (a.it.rot !== b.it.rot && rectsTouch(a.zone, b.zone)) {
+      out.push({ level: 'problem', kind: 'doors', text: `The ${lc(a.s)} and ${lc(b.s)} doors hit each other when both are open.`, items: [a.it.uid, b.it.uid] });
+    }
+  }
+  for (const door of design.items.filter(i => i.ref === 'door')) {
+    const swing = frontZone(design, door, 90);
+    for (const z of swingers) if (rectsTouch(swing, z.zone)) out.push({ level: 'problem', kind: 'doors', text: `The room door swings into the ${lc(z.s)} door. Move one of them.`, items: [door.uid, z.it.uid] });
+  }
+
+  // 7. Kitchen planning guidance (NKBA: the US National Kitchen & Bath Association guidelines).
   if (kitchen) {
+    const runAt = wall => wallRun(design, wall, 'base');
+    // Worktop runs over cabinets, drawers, the sink unit and the dishwasher (not over cookers or fridges).
+    const isCounter = p => p && p.s.h <= 96 && !p.s.lift && p.s.role !== 'stove' && p.s.role !== 'fridge' && (['cabinet', 'drawers', 'sink'].includes(p.s.shape) || (p.s.shape === 'appliance' && p.s.h <= 90));
+    /** Worktop width running sideways from an item, over touching counter units. */
+    const counterBeside = (it, side) => {
+      const run = runAt(it.rot);
+      let [a1, a2] = span(design, it), total = 0;
+      for (let k = 0; k < 20; k++) {
+        const next = run.find(p => p.it.uid !== it.uid && (side < 0 ? Math.abs(p.a[1] - a1) <= 2 : Math.abs(p.a[0] - a2) <= 2));
+        if (!isCounter(next)) break;
+        total += next.a[1] - next.a[0];
+        [a1, a2] = next.a;
+      }
+      return total;
+    };
+    const islandNear = (it, reach) => design.items.some(o => spec(design, o)?.shape === 'island' && rectsTouch(frontZone(design, it, reach), footprint(design, o)));
+
     for (const st of design.items.filter(i => spec(design, i)?.role === 'stove')) {
       const s = spec(design, st), [a1, a2] = span(design, st);
-      const windows = design.items.filter(w => w.ref === 'window' && w.rot === st.rot);
-      for (const w of windows) {
+      for (const w of design.items.filter(w => w.ref === 'window' && w.rot === st.rot)) {
         const [w1, w2] = span(design, w);
         if (a1 < w2 && w1 < a2) out.push({ level: 'problem', kind: 'safety', text: `The ${lc(s)} is under a window. Curtains and blinds near a flame are a fire risk, and there's nowhere for a hood.`, items: [st.uid, w.uid] });
       }
-      const run = wallRun(design, st.rot, 'base');
-      const touching = side => run.find(p => p.it.uid !== st.uid && Math.abs(side === 'L' ? p.a[1] - a1 : p.a[0] - a2) <= 2);
-      const counter = p => p && p.s.h <= 95 && !['appliance'].includes(p.s.shape) && p.s.role !== 'stove';
-      const L = touching('L'), R = touching('R');
-      if (run.length > 1 && !counter(L) && !counter(R)) out.push({ level: 'tip', kind: 'landing', text: `Give the ${lc(s)} some worktop on at least one side (about ${fmt(30)}) to put hot pans down.`, items: [st.uid] });
-      for (const p of [L, R]) {
-        if (p && p.s.role === 'fridge') out.push({ level: 'tip', kind: 'heat', text: `The ${lc(s)} is right next to the ${lc(p.s)}. Put a cabinet between them so the heat doesn't make the fridge work harder.`, items: [st.uid, p.it.uid] });
+      if (s.wall) {
+        const L = counterBeside(st, -1), R = counterBeside(st, 1);
+        const lo = Math.min(L, R), hi = Math.max(L, R);
+        if (!(lo >= 29.5 && hi >= 37.5)) out.push({ level: 'tip', kind: 'landing', text: `Give the ${lc(s)} worktop on both sides: about ${fmt(30)} on one side and ${fmt(38)} on the other, to put hot pans down (now ${fmt(L)} and ${fmt(R)}).`, items: [st.uid] });
+        const run = runAt(st.rot);
+        for (const p of run) {
+          if (p.s.role === 'fridge' && (Math.abs(p.a[1] - a1) <= 2 || Math.abs(p.a[0] - a2) <= 2)) out.push({ level: 'tip', kind: 'heat', text: `The ${lc(s)} is right next to the ${lc(p.s)}. Put a cabinet between them so the heat doesn't make the fridge work harder.`, items: [st.uid, p.it.uid] });
+        }
       }
     }
-    const sink = design.items.find(i => spec(design, i)?.role === 'sink');
+    for (const fr of design.items.filter(i => spec(design, i)?.role === 'fridge' && spec(design, i).wall)) {
+      const s = spec(design, fr);
+      if (Math.max(counterBeside(fr, -1), counterBeside(fr, 1)) < 37.5 && !islandNear(fr, 122)) out.push({ level: 'tip', kind: 'landing', text: `Leave at least ${fmt(38)} of worktop beside the ${lc(s)} (on the handle side), or an island within ${fmt(122)}, to put shopping down.`, items: [fr.uid] });
+      // Doors open past 90° only if nothing tall is right beside the hinge.
+      const [a1, a2] = span(design, fr), L = wallLength(design, fr.rot);
+      const tallNext = p => p.s.h > 150 || p.s.role === 'fridge';
+      const run = runAt(fr.rot).filter(p => p.it.uid !== fr.uid);
+      const leftBlocked = a1 < 2 || run.some(p => tallNext(p) && Math.abs(p.a[1] - a1) < 2);
+      const rightBlocked = L - a2 < 2 || run.some(p => tallNext(p) && Math.abs(p.a[0] - a2) < 2);
+      if (leftBlocked && rightBlocked) out.push({ level: 'tip', kind: 'hinge', text: `The ${lc(s)} is boxed in on both sides. Its door can't open past 90°, so shelves and drawers won't slide out. Leave about ${fmt(5)} on the hinge side.`, items: [fr.uid] });
+      else if (leftBlocked || rightBlocked) out.push({ level: 'tip', kind: 'hinge', text: `The ${lc(s)} is against a ${a1 < 2 || L - a2 < 2 ? 'wall' : 'tall unit'} on one side. Hinge its door on the other side, or leave about ${fmt(5)}, so it opens fully.`, items: [fr.uid] });
+    }
+    const sinks = design.items.filter(i => spec(design, i)?.role === 'sink' && spec(design, i).wall);
+    for (const sk of sinks) {
+      const L = counterBeside(sk, -1), R = counterBeside(sk, 1);
+      if (!(Math.min(L, R) >= 45 && Math.max(L, R) >= 60)) out.push({ level: 'tip', kind: 'landing', text: `Leave worktop beside the sink: about ${fmt(61)} on one side and ${fmt(46)} on the other (now ${fmt(L)} and ${fmt(R)}).`, items: [sk.uid] });
+    }
     for (const dw of design.items.filter(i => i.ref === 'dishwasher')) {
-      if (!sink) continue;
-      const a = footprint(design, sink), b = footprint(design, dw);
-      const gap = Math.hypot(Math.max(0, b.x1 - a.x2, a.x1 - b.x2), Math.max(0, b.y1 - a.y2, a.y1 - b.y2));
-      if (gap > 60) out.push({ level: 'tip', kind: 'plumbing', text: `Put the dishwasher next to the sink unit (it's ${fmt(gap)} away). It keeps pipes short and drips off the floor.`, items: [dw.uid, sink.uid] });
+      const [a1, a2] = span(design, dw), lim = limits(design, dw.rot, 'base');
+      if ((lim.startCorner && a1 - lim.start < 53) || (lim.endCorner && lim.end - a2 < 53)) {
+        out.push({ level: 'tip', kind: 'corner', text: `Keep the dishwasher about ${fmt(53)} from the cabinets around the corner, so you can stand beside it with the door open.`, items: [dw.uid] });
+      }
+      if (sinks.length) {
+        const gap = Math.min(...sinks.map(sk => edgeGap(footprint(design, sk), footprint(design, dw))));
+        if (gap > 91) out.push({ level: 'tip', kind: 'plumbing', text: `Put the dishwasher within ${fmt(91)} of the sink (it's ${fmt(gap)} away). It keeps pipes short and drips off the floor.`, items: [dw.uid, sinks[0].uid] });
+      }
+    }
+    // Work aisles: from a counter or appliance front to whatever is opposite.
+    const reported = new Set();
+    for (const z of zones.filter(z => z.s.wall && !(z.s.lift > 0))) {
+      const reach = frontZone(design, z.it, 107);
+      for (const o of design.items) {
+        const so = spec(design, o);
+        if (!so || o.uid === z.it.uid || so.structure || so.shape === 'rug' || so.onTop || (so.lift || 0) >= 90 || ['stool', 'chair'].includes(so.shape)) continue;
+        if (so.wall && o.rot !== (z.it.rot + 180) % 360) continue; // around a corner is not an aisle
+        const f = footprint(design, o);
+        if (!rectsTouch(reach, f) || rectsTouch(z.zone, f)) continue; // in the door zone is already a problem
+        const gap = edgeGap(footprint(design, z.it), f);
+        const key = [z.it.rot, o.uid].join('|');
+        if (gap < 107 && !reported.has(key)) {
+          reported.add(key);
+          out.push({ level: 'tip', kind: 'aisle', text: `The aisle between the ${lc(z.s)} and the ${lc(so)} is ${fmt(gap)}. Aim for ${fmt(107)} (${fmt(122)} if two people cook).`, items: [z.it.uid, o.uid] });
+        }
+      }
     }
   }
 
   return out;
+}
+
+/**
+ * How an item is used from the front: what opens, and how much clear floor it needs.
+ * Sizes are typical real-life door and drawer swings.
+ */
+function opening(s, it) {
+  if (s.structure || s.onTop || (s.lift || 0) >= 90 || s.shape === 'rug') return null;
+  const appliance = true;
+  if (s.role === 'fridge' || (s.shape === 'appliance' && s.h >= 150)) return { what: 'door', depth: Math.min(90, Math.max(60, s.w)), appliance };
+  if (it.ref === 'dishwasher' || (s.shape === 'appliance' && s.h < 100)) return { what: 'door', depth: Math.max(50, s.d), appliance };
+  if (s.shape === 'range' || s.shape === 'oven') return { what: 'oven door', depth: 55, appliance };
+  if (['cabinet', 'drawers', 'sink', 'vanity'].includes(s.shape)) {
+    if (s.h > 150) return { what: 'doors', depth: Math.min(60, Math.max(40, s.w / (s.w > 70 ? 2 : 1))) };
+    return { what: s.shape === 'drawers' ? 'drawers' : 'doors and drawers', depth: 45 };
+  }
+  if (s.shape === 'shower') return { what: 'door', depth: 60 };
+  if (s.shape === 'bookcase') return { what: 'shelves', depth: 45, soft: true };
+  if (s.shape === 'bathtub') return { what: 'side', depth: 50, soft: true };
+  return null;
+}
+function rectsTouch(a, b) {
+  return a.x1 < b.x2 - 0.5 && b.x1 < a.x2 - 0.5 && a.y1 < b.y2 - 0.5 && b.y1 < a.y2 - 0.5;
+}
+function edgeGap(a, b) {
+  return Math.hypot(Math.max(0, b.x1 - a.x2, a.x1 - b.x2), Math.max(0, b.y1 - a.y2, a.y1 - b.y2));
+}
+/** Ops that slide a wall item along its wall until it is out of a zone (whichever way is shorter), or null. */
+function clearZoneOps(design, b, zone) {
+  const sb = spec(design, b);
+  if (!sb?.wall) return null;
+  const [b1, b2] = span(design, b);
+  const along = b.rot === 0 || b.rot === 180;
+  const z1 = along ? zone.x1 : zone.y1, z2 = along ? zone.x2 : zone.y2;
+  const tries = [z2 - b1, z1 - b2].sort((p, q) => Math.abs(p) - Math.abs(q));
+  for (const by of tries) { const ops = moveAlong(design, b, by); if (ops) return ops; }
+  return null;
 }
 
 /** Ops to slide a wall item along its wall, or null if that would hit something. */

@@ -42,6 +42,11 @@
           <label class="field">Walls<input id="wall-color" type="color"></label>
           <label class="field">Floor<select id="floor"></select></label>
         </div>
+        <div class="row finishes-row" style="margin-top:10px">
+          <label class="field">Worktop<select id="fin-worktop"></select></label>
+          <label class="field">Handles &amp; taps<select id="fin-handles"></select></label>
+          <label class="field">Appliances<select id="fin-appliances"></select></label>
+        </div>
       </section>
       <section>
         <h2>Add furniture</h2>
@@ -58,7 +63,7 @@
         <button data-mode="3d" aria-pressed="false">3D</button>
         <label class="sr-only" for="lighting">Lighting</label>
         <select class="light-select" id="lighting">
-          <option value="day">☀ Daylight</option><option value="golden">◐ Golden hour</option><option value="evening">◑ Evening</option><option value="night">☾ Night</option>
+          <option value="day">☀ Sunny day</option><option value="overcast">☁ Cloudy day</option><option value="golden">◐ Golden hour</option><option value="studio">◎ Showroom</option><option value="office">▤ Cool white lights</option><option value="evening">◑ Evening, warm lights</option><option value="night">☾ Night</option><option value="candle">✦ Candlelight</option>
         </select>
         <span class="hint">Drag to move · R to turn · Delete to remove</span>
       </div>

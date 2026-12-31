@@ -140,7 +140,7 @@ test('kitchen safety: cooker under a window, next to the fridge, with no worktop
   back(d, 'tall-60', 260);                 // tall unit on the right: no worktop either side
   assert.equal(kinds(d, 'safety').length, 1);
   assert.equal(kinds(d, 'heat').length, 1);
-  assert.equal(kinds(d, 'landing').length, 1);
+  assert.ok(kinds(d, 'landing').some(c => /range cooker/.test(c.text)));
   left(d, 'sink-90', 200);
   addItem(d, 'dishwasher', { x: 419, y: 200 });
   assert.equal(kinds(d, 'plumbing').length, 1);

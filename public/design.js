@@ -6,6 +6,8 @@
 import { ROOMS, findItem } from './catalog.js';
 import { fitChecks } from './fit.js';
 import { toItem, cleanDesignProducts, CUSTOM_REF, ProductError } from './product.js';
+import { isFinish, SLOTS } from './materials.js';
+import { FLOORS } from './catalog.js';
 
 export const ROTATIONS = [0, 90, 180, 270];
 const FRONT = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
@@ -229,9 +231,11 @@ export function checks(design, fmt = n => `${Math.round(n)} cm`) {
     }
     for (const it of design.items.filter(i => spec(design, i)?.shape === 'island')) {
       const f = footprint(design, it);
-      const tight = design.items.some(o => o.uid !== it.uid && spec(design, o)?.wall && (spec(design, o).lift || 0) < 100 && gapBetween(f, footprint(design, o)) < 100);
+      // NKBA: 107 cm (42") work aisle facing counters, 91 cm (36") walkway past plain walls.
+      const tight = design.items.some(o => o.uid !== it.uid && spec(design, o)?.wall && !spec(design, o).structure && (spec(design, o).lift || 0) < 90 && gapBetween(f, footprint(design, o)) < 107);
       const wallGap = Math.min(f.x1, f.y1, W - f.x2, D - f.y2);
-      if (tight || wallGap < 100) out.push({ level: 'tip', text: `Leave about ${fmt(100)} of walkway around the island.`, items: [it.uid] });
+      if (tight) out.push({ level: 'tip', kind: 'aisle', text: `Leave about ${fmt(107)} between the island and the counters (${fmt(122)} if two people cook).`, items: [it.uid] });
+      else if (wallGap < 91) out.push({ level: 'tip', kind: 'aisle', text: `Leave at least ${fmt(91)} of walkway around the island.`, items: [it.uid] });
     }
   }
 
@@ -313,8 +317,17 @@ export function invalid(design) {
     if (!lookup(design, it.ref)) return `Unknown item "${String(it.ref).slice(0, 40)}".`;
     if (![it.x, it.y].every(Number.isFinite) || !ROTATIONS.includes(it.rot)) return 'Item position or rotation is wrong.';
     if (it.color != null && !/^#[0-9a-f]{6}$/i.test(it.color)) return 'Item colours must look like #aabbcc.';
+    if (it.finish != null && !isFinish(it.finish)) return 'Unknown finish.';
   }
   if (design.wallColor != null && !/^#[0-9a-f]{6}$/i.test(design.wallColor)) return 'Wall colour must look like #aabbcc.';
+  if (design.floor != null && !(typeof design.floor === 'string' && Object.prototype.hasOwnProperty.call(FLOORS, design.floor))) return 'Unknown floor.';
+  if (design.finishes != null) {
+    if (typeof design.finishes !== 'object' || Array.isArray(design.finishes)) return 'Finishes must be an object.';
+    for (const [k, v] of Object.entries(design.finishes)) {
+      if (!Object.prototype.hasOwnProperty.call(SLOTS, k)) return 'Unknown finish slot.';
+      if (v != null && !isFinish(v)) return 'Unknown finish.';
+    }
+  }
   return null;
 }
 
@@ -332,8 +345,9 @@ export function cleanDesign(d) {
     roomType: d.roomType,
     room: { w: d.room.w, d: d.room.d, h: d.room.h },
     wallColor: d.wallColor || null,
-    floor: typeof d.floor === 'string' ? d.floor.slice(0, 20) : null,
-    items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}) })),
+    floor: typeof d.floor === 'string' ? d.floor : null,
+    ...(d.finishes && Object.values(d.finishes).some(Boolean) ? { finishes: Object.fromEntries(Object.entries(d.finishes).filter(([, v]) => v)) } : {}),
+    items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}) })),
     ...(keep && Object.keys(keep).length ? { products: keep } : {}),
   };
 }

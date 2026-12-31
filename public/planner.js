@@ -7,6 +7,7 @@ import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './
 import { generate, EXAMPLES } from './jay.js';
 import { snapItem, applyFix, autoFix } from './fit.js';
 import { toItem } from './product.js';
+import { FINISHES, SLOTS, finishMenu } from './materials.js';
 import { api, whoAmI } from './api.js';
 
 const S = getSettings();
@@ -159,6 +160,8 @@ function renderSelected() {
       <label class="field">From back<input id="sel-y" type="number" step="any" value="${toUnit(it.y, S)}"></label>
       ${s.structure ? '' : `<label class="field">Colour<input id="sel-color" type="color" value="${esc(it.color || s.color)}"></label>`}
     </div>
+    ${s.structure ? '' : `<label class="field" style="margin-top:8px">Finish<select id="sel-finish">${menuHtml(finishMenu(), it.finish || '', 'Default for this item')}</select></label>
+    <p class="meta" id="sel-finish-note" style="margin:4px 0 0">${it.finish && !FINISHES[it.finish]?.tint ? 'This finish has its own colour.' : 'Paint, ceramic and fabric use the colour above.'}</p>`}
     <div class="actions">
       <button class="btn small" id="sel-rotate">Turn <kbd>R</kbd></button>
       <button class="btn small" id="sel-copy">Copy</button>
@@ -168,6 +171,7 @@ function renderSelected() {
   $('sel-x').addEventListener('change', move);
   $('sel-y').addEventListener('change', move);
   $('sel-color')?.addEventListener('change', e => { const before = snapshot(); it.color = e.target.value; commit(before); });
+  $('sel-finish')?.addEventListener('change', e => { const before = snapshot(); if (e.target.value) it.finish = e.target.value; else delete it.finish; commit(before); });
   $('sel-rotate').onclick = () => turnSelected();
   $('sel-copy').onclick = () => copySelected();
   $('sel-delete').onclick = () => deleteSelected();
@@ -287,6 +291,26 @@ for (const [id, key] of [['room-w', 'w'], ['room-d', 'd'], ['room-h', 'h']]) {
 }
 $('wall-color').addEventListener('change', e => { const b = snapshot(); design.wallColor = e.target.value; commit(b); });
 $('floor').addEventListener('change', e => { const b = snapshot(); design.floor = e.target.value; commit(b); });
+// Room-wide finishes: worktop, handles and taps, appliances.
+const menuHtml = (menu, cur, auto) => `<option value="">${esc(auto)}</option>` + Object.entries(menu).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([id, label]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>`).join('');
+function renderFinishSlots() {
+  const f = design.finishes || {};
+  for (const [slot, def] of Object.entries(SLOTS)) {
+    const el = $(`fin-${slot}`);
+    const auto = slot === 'appliances' ? 'As each item' : `Default (${FINISHES[def.default].label.toLowerCase()})`;
+    el.innerHTML = menuHtml(finishMenu(def), f[slot] || '', auto);
+    el.value = f[slot] || '';
+  }
+}
+for (const slot of Object.keys(SLOTS)) {
+  $(`fin-${slot}`).addEventListener('change', e => {
+    const b = snapshot();
+    const next = { ...(design.finishes || {}), [slot]: e.target.value || undefined };
+    for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+    design.finishes = Object.keys(next).length ? next : undefined;
+    commit(b);
+  });
+}
 $('name').addEventListener('change', e => { const b = snapshot(); design.name = e.target.value.trim().slice(0, 80) || 'Untitled design'; e.target.value = design.name; commit(b); });
 
 // View mode
@@ -464,6 +488,7 @@ function toast(msg) {
 
 // ---------- Start ----------
 function afterLoad() {
+  renderFinishSlots();
   $('name').value = design.name;
   $('room-chip').textContent = ROOMS[design.roomType].label;
   roomInputs();

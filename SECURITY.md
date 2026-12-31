@@ -67,6 +67,13 @@ crash the checker, freeze the browser, break the plan or inject code.
 | Scripts in names, unknown shapes/rooms, silly numbers, giant lists, prototype pollution | One shared rule set (`public/product.js`) checks every field on the server and in the browser |
 | Designs carrying fake product copies | Product copies inside designs are re-checked with the same rules on every save and load |
 
+### Finishes, floors, lighting and real-life access attack tests (`test/realism-security.test.mjs`, 20 tests)
+
+Unknown or hidden-name finishes (`__proto__`, `constructor`), finishes that aren't text, unknown room finish slots,
+unknown floors, extra fields on items, products pretending to be special units, broken colour temperatures
+(found by these tests and fixed), unknown lighting names (fixed: the lighting list has no hidden names),
+300-item designs, items far outside the room, and "move it out of the way" fixes that might push things outside the room.
+
 ## Social engineering (tricking people instead of computers)
 
 Code can't stop every trick, so these are our rules:

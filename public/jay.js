@@ -1,9 +1,9 @@
 // JAY: turns a plain description into a finished, editable room design.
 // This version runs on rules (no AI cost, instant, works offline). A language model can be added
 // behind the same function later: it only has to return the same "brief" object that read() returns.
-import { autoFix } from './fit.js';
+import { autoFix, bestFill } from './fit.js';
 import { ROOMS, findItem } from './catalog.js';
-import { newDesign, addItem, place, checks, estimate } from './design.js';
+import { newDesign, addItem, place, checks, estimate, footprint } from './design.js';
 
 const WORDS = {
   kitchen: /\b(kitchen|cook|cooking|chef|island|pantry|fridge|oven|stove)\b/,
@@ -13,15 +13,15 @@ const WORDS = {
 };
 
 const STYLES = [
-  { re: /\b(pink|blush)\b/, wall: '#f6e3e1', cabinet: '#e9c9c4', name: 'soft pink' },
-  { re: /\b(navy|blue)\b/, cabinet: '#34506b', name: 'blue' },
-  { re: /\b(green|sage|olive)\b/, cabinet: '#6f8f7a', name: 'sage green' },
-  { re: /\b(dark|moody|black|charcoal)\b/, wall: '#3a3f44', cabinet: '#2f3439', name: 'dark and moody' },
-  { re: /\b(grey|gray|industrial|concrete)\b/, wall: '#e7e7e4', cabinet: '#8a9096', floor: 'concrete', name: 'grey industrial' },
-  { re: /\b(luxury|luxurious|walnut|elegant)\b/, wall: '#ece6dd', cabinet: '#5b3f2c', floor: 'walnut', name: 'walnut luxury' },
-  { re: /\b(scandi|scandinavian|nordic|minimal|minimalist)\b/, wall: '#f4f1ea', cabinet: '#f7f5f0', floor: 'oak', name: 'Scandinavian' },
-  { re: /\b(warm|wood|wooden|rustic|cosy|cozy|farmhouse)\b/, wall: '#efe4d4', cabinet: '#a87c52', floor: 'oak', name: 'warm wood' },
-  { re: /\b(bright|white|light|airy|clean)\b/, wall: '#f8f6f1', cabinet: '#ffffff', name: 'bright and airy' },
+  { re: /\b(pink|blush)\b/, wall: '#f6e3e1', cabinet: '#e9c9c4', name: 'soft pink', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
+  { re: /\b(navy|blue)\b/, cabinet: '#34506b', name: 'blue', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
+  { re: /\b(green|sage|olive)\b/, cabinet: '#6f8f7a', name: 'sage green', finishes: { worktop: 'butcher-block', handles: 'brushed-brass' } },
+  { re: /\b(dark|moody|black|charcoal)\b/, wall: '#3a3f44', cabinet: '#2f3439', name: 'dark and moody', cabinetFinish: 'matte-paint', finishes: { worktop: 'black-granite', handles: 'matte-black', appliances: 'black-stainless' } },
+  { re: /\b(grey|gray|industrial|concrete)\b/, wall: '#e7e7e4', cabinet: '#8a9096', floor: 'polished-concrete', name: 'grey industrial', finishes: { worktop: 'concrete', handles: 'matte-black', appliances: 'stainless-brushed' } },
+  { re: /\b(luxury|luxurious|walnut|elegant)\b/, wall: '#ece6dd', cabinet: '#5b3f2c', floor: 'herringbone-oak', name: 'walnut luxury', cabinetFinish: 'walnut', finishes: { worktop: 'calacatta', handles: 'brass', appliances: 'stainless-brushed' } },
+  { re: /\b(scandi|scandinavian|nordic|minimal|minimalist)\b/, wall: '#f4f1ea', cabinet: '#f7f5f0', floor: 'ash-planks', name: 'Scandinavian', cabinetFinish: 'matte-paint', finishes: { worktop: 'oak-oiled', handles: 'brushed-nickel' } },
+  { re: /\b(warm|wood|wooden|rustic|cosy|cozy|farmhouse)\b/, wall: '#efe4d4', cabinet: '#a87c52', floor: 'oak', name: 'warm wood', cabinetFinish: 'white-oak', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
+  { re: /\b(bright|white|light|airy|clean)\b/, wall: '#f8f6f1', cabinet: '#ffffff', name: 'bright and airy', cabinetFinish: 'gloss-lacquer', finishes: { worktop: 'carrara', handles: 'chrome' } },
 ];
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -86,19 +86,34 @@ function run(design, wall, refs, start = 0, color) {
     const mid = at + s.w / 2;
     const pos = { 0: { x: mid, y: 0 }, 180: { x: mid, y: design.room.d }, 90: { x: 0, y: mid }, 270: { x: design.room.w, y: mid } }[wall];
     const it = addItem(design, ref, pos);
-    if (color && !s.structure && ['cabinet', 'drawers', 'sink', 'vanity', 'island'].includes(s.shape)) it.color = color;
+    if (color && !s.structure && ['cabinet', 'drawers', 'sink', 'vanity', 'island'].includes(s.shape)) { it.color = color; if (design.cabinetFinish) it.finish = design.cabinetFinish; }
     placed.push(it);
     at += s.w;
   }
   return { end: at, placed };
 }
 
+const BASE_BY_WIDTH = { 90: 'base-90', 60: 'base-60', 45: 'base-45', 30: 'base-30' };
+const WALL_BY_WIDTH = { 90: 'wall-90', 60: 'wall-60', 45: 'wall-45', 30: 'wall-30' };
+/** Fill a stretch of wall with the best mix of standard widths; any leftover (under 15 cm) is a filler strip at the end. */
 function fillCabinets(design, wall, from, to, color) {
-  const refs = [];
-  let left = to - from;
-  while (left >= 90) { refs.push(left >= 150 || left === 90 ? 'base-90' : 'base-60'); left -= refs.at(-1) === 'base-90' ? 90 : 60; }
-  while (left >= 60) { refs.push('base-60'); left -= 60; }
-  return run(design, wall, refs, from, color);
+  const plan = bestFill(to - from, [90, 60, 45, 30]);
+  return run(design, wall, plan.pieces.map(w => BASE_BY_WIDTH[w]), from, color);
+}
+/** Wall cabinets over base units, same widths, so the edges line up. Skips cookers, fridges, tall units and windows. */
+function upperOver(design, bases, color) {
+  for (const b of bases) {
+    const s = findItem(design.roomType, b.ref);
+    if (!s || s.role === 'stove' || s.role === 'fridge' || s.h > 100) continue;
+    const ref = WALL_BY_WIDTH[s.w];
+    if (!ref) continue;
+    const it = addItem(design, ref, { x: b.x, y: b.y });
+    it.rot = b.rot; place(design, it, b.x, b.y, true);
+    if (color) { it.color = color; if (design.cabinetFinish) it.finish = design.cabinetFinish; }
+    const f = footprint(design, it);
+    const hitsWindow = design.items.some(o => o.ref === 'window' && o.rot === it.rot && (() => { const g = footprint(design, o); return f.x1 < g.x2 && g.x1 < f.x2 && f.y1 < g.y2 && g.y1 < f.y2; })());
+    if (hitsWindow) design.items.pop();
+  }
 }
 
 function sizeFor(brief) {
@@ -109,72 +124,126 @@ function sizeFor(brief) {
   return { ...base };
 }
 
+/**
+ * Try a piece at each spot in turn and keep the first one where it causes no problem and blocks nothing
+ * (no access tip involving it). If none works, leave it out and say so.
+ */
+function placeOk(d, ref, spots, color, why) {
+  const s = findItem(d.roomType, ref);
+  const bad = it => checks(d).some(c => c.items.includes(it.uid) && (c.level === 'problem' || c.kind === 'access' || c.kind === 'doors'));
+  for (const spot of spots) {
+    const it = addItem(d, ref, spot);
+    if (color && ['cabinet', 'drawers', 'vanity'].includes(s.shape)) { it.color = color; if (d.cabinetFinish) it.finish = d.cabinetFinish; }
+    if (!bad(it)) return it;
+    d.items.pop();
+  }
+  if (why !== false) d.notes.push(why || `I left out the ${s.name.toLowerCase()}: there was no spot where it doesn't block something.`);
+  return null;
+}
+const along = (len, step = 20) => { const out = []; for (let a = 0; a <= len; a += step) out.push(a); return out; };
+
 const LAYOUTS = {
   kitchen(d, b, color) {
+    // An L-shaped kitchen laid out the way kitchen designers do it (NKBA guidelines):
+    // - a blind corner cabinet owns the back-left corner (its door is on the open part), so no door is ever blocked;
+    // - the cooker is on the left wall with worktop on both sides;
+    // - the fridge closes the left run at its open end, never boxed into a corner;
+    // - sink under the window on the back wall, dishwasher right beside it, at least 53 cm from the corner;
+    // - an island only when there is a 107 cm work aisle all round and room for stools.
     const { w: W, d: D } = d.room;
-    // Back wall: fridge in the corner, then cabinets, sink under the window, dishwasher, more cabinets.
-    const back = [];
-    back.push('fridge');
-    if (b.wants.pantry && W >= 360) back.push('tall-60');
-    back.push('drawers-60', 'sink-90');
-    if (b.wants.dishwasher) back.push('dishwasher');
-    const r = run(d, 0, back, 0, color);
-    const sink = r.placed.find(i => i.ref === 'sink-90');
+    const CORNER = 60, GAP = 5;
+    // A 60 cm cabinet between cooker and fridge keeps them 120 cm+ apart (work triangle) and the heat off the fridge.
+    const left = run(d, 90, ['corner-blind', 'range', D >= 300 ? 'base-60' : 'base-45', 'fridge'], 0, color);
+    if (!left.placed.some(i => i.ref === 'fridge')) { d.items = d.items.filter(i => !left.placed.includes(i)); return this.galley(d, b, color); }
+    const fridgeEnd = left.end;
+    let backEnd = W;
+    if (b.wants.pantry && W >= CORNER + GAP + 210 + 60) { run(d, 0, ['tall-60'], W - 60, color); backEnd = W - 60; }
+    else if (b.wants.pantry) d.notes.push('I left out the tall pantry: the walls are too short for it.');
+
+    const start = CORNER + GAP;
+    const backRefs = ['drawers-60', 'sink-90'];
+    if (b.wants.dishwasher && start + 210 <= W) backRefs.push('dishwasher');
+    else if (b.wants.dishwasher) d.notes.push('I left out the dishwasher: the back wall is too short for it next to the sink.');
+    const back = run(d, 0, backRefs, start, color);
+    const sink = back.placed.find(i => i.ref === 'sink-90');
     if (b.wants.window && sink) addItem(d, 'window', { x: sink.x, y: 0 });
-    const rest = fillCabinets(d, 0, r.end, W, color);
-    // Wall cabinets above the base run, skipping the window and the fridge.
-    for (const base of [...r.placed, ...rest.placed]) {
-      if (!['base-60', 'base-90', 'drawers-60', 'dishwasher'].includes(base.ref)) continue;
-      const it = addItem(d, 'wall-60', { x: base.x, y: 0 });
-      if (color) it.color = color;
-      const clash = d.items.some(o => o.uid !== it.uid && (o.ref === 'window' || o.ref === 'wall-60') && Math.abs(o.x - it.x) < (o.ref === 'window' ? 90 : 60) && o.rot === 0);
-      if (clash) d.items.pop();
-    }
-    // Left wall: cooker with drawer units either side (an L-shaped kitchen).
-    const lw = run(d, 90, ['base-60', 'range', 'base-60'], 70, color);
-    // Island in the middle if there's room for walkways.
-    if (b.wants.island && D >= 330 && W >= 330) {
-      const isl = addItem(d, 'island', { x: W / 2 + 30, y: 60 + 100 + 45 });
-      if (color) isl.color = color;
-      const stools = Math.min(b.wants.stools || 3, 4);
-      for (let i = 0; i < stools; i++) addItem(d, 'stool', { x: isl.x - 60 + i * (120 / Math.max(1, stools - 1)), y: isl.y + 70 });
-    } else if (b.wants.island) {
-      d.notes.push("I left out the island: the room needs to be about 330 cm deep for comfortable walkways.");
-    }
+    const rest = fillCabinets(d, 0, back.end, backEnd, color);
+    upperOver(d, [...back.placed, ...rest.placed, ...left.placed.filter(i => i.ref === 'base-45' || i.ref === 'base-60')], color);
+
+    // Door on the front wall, on the right, away from every appliance door.
     addItem(d, 'door', { x: W - 60, y: D });
-    return lw;
+
+    if (b.wants.island) {
+      const AISLE = 107, SEAT = 81, WALK = 91, ISL_W = 180, ISL_D = 90, STOOL = 40;
+      const x1 = 68 + AISLE, y1 = CORNER + AISLE;
+      // Walkway past the island's right end, and seating space behind the stools.
+      const fits = x1 + ISL_W + WALK <= W && y1 + ISL_D + STOOL + SEAT <= D;
+      if (fits) {
+        const isl = addItem(d, 'island', { x: x1 + ISL_W / 2, y: y1 + ISL_D / 2 });
+        if (color) { isl.color = color; if (d.cabinetFinish) isl.finish = d.cabinetFinish; }
+        const stools = Math.min(b.wants.stools || 3, 4);
+        for (let i = 0; i < stools; i++) addItem(d, 'stool', { x: isl.x - 60 + i * (120 / Math.max(1, stools - 1)), y: isl.y + ISL_D / 2 + 22 });
+      } else {
+        d.notes.push(`I left out the island: with ${Math.round(AISLE)} cm work aisles and room behind the stools, it needs a kitchen of about ${Math.ceil((x1 + ISL_W + WALK) / 10) * 10} × ${Math.ceil((y1 + ISL_D + STOOL + SEAT) / 10) * 10} cm.`);
+      }
+    }
+  },
+  galley(d, b, color) {
+    // Too short for an L: one straight run along the back wall. Try the roomiest version that fits.
+    const { w: W } = d.room;
+    const options = [
+      ['fridge', 'base-60', 'range', 'base-60', 'sink-90'],
+      ['fridge', 'base-45', 'range', 'base-60', 'sink-90'],
+      ['fridge', 'base-45', 'range', 'base-45', 'sink-90'],
+      ['fridge', 'base-30', 'range', 'base-45', 'sink-90'],
+    ];
+    const width = refs => refs.reduce((t, r) => t + findItem('kitchen', r).w, 0);
+    const refs = options.find(o => 5 + width(o) + 45 <= W) || options.at(-1);
+    const r = run(d, 0, refs, 5, color);
+    if (b.wants.window) { const s = r.placed.find(i => i.ref === 'sink-90'); if (s) addItem(d, 'window', { x: s.x, y: 0 }); }
+    const rest = fillCabinets(d, 0, r.end, W, color);
+    upperOver(d, [...r.placed, ...rest.placed], color);
+    addItem(d, 'door', { x: W - 60, y: d.room.d });
+    d.notes.push('The room is short, so I made a one-wall kitchen. Some guidelines are tight at this size; see the checks.');
   },
   bathroom(d, b, color) {
+    // Back wall: bath and/or shower, then the toilet with about 40 cm from its centre to anything beside it
+    // (NKBA recommends 16"). The vanity goes on the right wall, clear of the toilet's front space.
     const { w: W, d: D } = d.room;
-    const tub = b.wants.bathtub && W >= 230 ? 'bathtub' : null;
-    const showerToo = b.wants.shower && (!tub || W >= 320);
-    const back = [];
-    if (tub) back.push('bathtub');
-    if (showerToo) back.push('shower');
-    back.push('toilet');
-    const r = run(d, 0, back, 0);
-    if (r.end > W) d.notes.push('The back wall is tight; consider a shower instead of a bath.');
+    const SIDE = 40, VANITY_D = 46;
+    let tub = b.wants.bathtub, shower = b.wants.shower || !b.wants.bathtub;
+    const need = () => (tub ? 170 : 0) + (shower ? 90 : 0) + SIDE * 2;
+    const room = W - VANITY_D - 19; // the toilet's front space must stay clear of the vanity
+    if (tub && shower && need() > room) { shower = false; d.notes.push('A bath and a separate shower need a wider room, so I kept the bath.'); }
+    if (tub && need() > room) { tub = false; shower = true; d.notes.push('A bath needs about 170 cm of wall plus room for the toilet, so I used a shower instead.'); }
+    const r = run(d, 0, [...(tub ? ['bathtub'] : []), ...(shower ? ['shower'] : [])], 0);
+    const c = r.end + SIDE;
+    if (c + 19 <= W - VANITY_D && c + SIDE <= W) addItem(d, 'toilet', { x: c, y: 0 });
+    else d.notes.push("There wasn't room for the toilet with comfortable space each side. Try a wider room.");
     const vanityRef = b.wants.doubleVanity && D >= 220 ? 'vanity-120' : 'vanity-80';
     if (b.wants.doubleVanity && vanityRef === 'vanity-80') d.notes.push('A double vanity needs about 220 cm of wall, so I used a single one.');
-    const v = run(d, 270, [vanityRef], 70, color).placed[0];
+    const v = run(d, 270, [vanityRef], 75, color).placed[0];
     if (v) addItem(d, 'mirror', { x: W, y: v.y });
-    addItem(d, 'towel-rail', { x: 0, y: D - 90 });
-    if (b.wants.window) addItem(d, 'window', { x: W - 70, y: 0 });
     addItem(d, 'door', { x: 70, y: D });
+    // Towel rail near the shower or bath but out of the shower door's swing and the room door's.
+    placeOk(d, 'towel-rail', [D - 90, D - 120, D / 2, 200].map(y => ({ x: 0, y })), null, false);
+    if (b.wants.window) placeOk(d, 'window', [W - 70, W / 2, 60].map(x => ({ x, y: 0 })), null, 'There was no clear wall for a window above the fixtures, so I left it out; add one where you have it.');
   },
   nursery(d, b, color) {
     const { w: W, d: D } = d.room;
-    if (b.wants.window) addItem(d, 'window', { x: W - 90, y: 0 });
-    // Crib on the left wall, away from the window, nothing hanging above it.
-    addItem(d, 'crib', { x: 40, y: D / 2 + 10 });
-    const crib = d.items.at(-1); crib.rot = 90; place(d, crib, 36, D / 2 + 10);
-    run(d, 0, ['changing', 'dresser'], 10, color);
-    if (b.wants.wardrobe) run(d, 270, ['wardrobe'], 90, color);
-    if (b.wants.glider) addItem(d, 'glider', { x: W - 70, y: D - 60 });
-    if (b.wants.rug) addItem(d, 'rug', { x: W / 2 + 20, y: D / 2 + 20 });
-    run(d, 180, ['toy-box'], W / 2 - 40);
     addItem(d, 'door', { x: 60, y: D });
-    if (W >= 280) addItem(d, 'shelf', { x: W - 160, y: 0 });
+    // Crib in the back-left corner along the left wall: away from the window and out of the door's swing,
+    // with nothing hanging above it. The changing table and dresser start past the crib.
+    addItem(d, 'crib', { x: 40, y: 70 });
+    const crib = d.items.at(-1); crib.rot = 90; place(d, crib, 36, 70);
+    run(d, 0, ['changing', 'dresser'], 80, color);
+    // Window: over nothing taller than its sill, and at least 60 cm from the crib (blind cords, draughts).
+    if (b.wants.window) placeOk(d, 'window', [...along(W).reverse().map(x => ({ x, y: 0 })), ...along(D).map(y => ({ x: W, y })), ...along(W).reverse().map(x => ({ x, y: D }))], null, 'There was no safe wall for a window away from the crib, so I left it out.');
+    if (b.wants.wardrobe) placeOk(d, 'wardrobe', along(D).map(y => ({ x: W, y })), color);
+    placeOk(d, 'toy-box', [...along(W).reverse().map(x => ({ x, y: D })), ...along(D).reverse().map(y => ({ x: W, y }))], color, false);
+    if (b.wants.glider) placeOk(d, 'glider', along(D - 60, 15).reverse().flatMap(y => along(W - 60, 15).reverse().map(x => ({ x: x + 30, y: y + 30 }))), null);
+    if (b.wants.rug) placeOk(d, 'rug', [{ x: W / 2 + 20, y: D / 2 + 20 }, { x: W / 2, y: D / 2 }], null, false);
+    if (W >= 280) placeOk(d, 'shelf', along(W).reverse().map(x => ({ x, y: 0 })), color, false);
   },
   office(d, b, color) {
     const { w: W, d: D } = d.room;
@@ -184,9 +253,18 @@ const LAYOUTS = {
     place(d, desk, W / 2, findItem('office', deskRef).d / 2 + 2);
     addItem(d, 'chair', { x: W / 2, y: desk.y + 75 });
     if (b.wants.window) addItem(d, 'window', { x: 0, y: D / 2 - 20 });
-    if (b.wants.books) run(d, 270, ['bookcase', 'bookcase'], 40, color);
     run(d, 0, ['filing'], W / 2 + findItem('office', deskRef).w / 2 + 10);
-    if (b.wants.sofa && D >= 280) run(d, 180, ['sofa'], W / 2 - 75);
+    // Bookcases start past the filing cabinet and the space you need to open its drawers.
+    if (b.wants.books) {
+      const spots = [...along(D).map(y => ({ x: W, y })), ...along(D).map(y => ({ x: 0, y }))];
+      if (placeOk(d, 'bookcase', spots, color, "I left out the bookcase: there was no wall where it doesn't block the desk or the door.")) placeOk(d, 'bookcase', spots, color, false);
+    }
+    if (b.wants.sofa) {
+      // The sofa goes on the front wall, right of the door, but only where it blocks nothing.
+      const sofa = D >= 280 && W - 150 >= 125 ? run(d, 180, ['sofa'], W - 150 - 5).placed[0] : null;
+      const bad = sofa && checks(d).some(c => c.level !== 'good' && c.items.includes(sofa.uid));
+      if (!sofa || bad) { if (sofa) d.items.splice(d.items.indexOf(sofa), 1); d.notes.push("I left out the sofa: there's no spot where it doesn't block the door or the shelves."); }
+    }
     if (b.wants.plants) addItem(d, 'plant', { x: 35, y: 35 });
     addItem(d, 'lamp', { x: W - 30, y: D - 30 });
     addItem(d, 'door', { x: 70, y: D });
@@ -243,6 +321,26 @@ function tidy(d) {
   }
 }
 
+/**
+ * Polish: move small loose decor (lamps, plants, glider, rug) to the nearby spot with the fewest tips and problems,
+ * so they never end up in front of a bookcase or a wardrobe.
+ */
+function polish(d) {
+  const score = () => checks(d).reduce((t, c) => t + (c.level === 'problem' ? 100 : c.level === 'tip' ? 1 : 0), 0);
+  const loose = d.items.filter(i => ['lamp', 'plant', 'armchair'].includes(findItem(d.roomType, i.ref)?.shape));
+  const { w: W, d: D } = d.room;
+  for (const it of loose) {
+    let best = score(), home = { x: it.x, y: it.y };
+    if (!checks(d).some(c => c.level !== 'good' && c.items.includes(it.uid))) continue;
+    for (let y = 25; y <= D - 25; y += 15) for (let x = 25; x <= W - 25; x += 15) {
+      place(d, it, x, y);
+      const sc = score();
+      if (sc < best) { best = sc; home = { x: it.x, y: it.y }; }
+    }
+    place(d, it, home.x, home.y);
+  }
+}
+
 /** Build a full design from a brief. Returns { design, reply } where reply is JAY's explanation. */
 export function generate(textOrBrief) {
   const b = typeof textOrBrief === 'string' ? read(textOrBrief) : textOrBrief;
@@ -251,8 +349,11 @@ export function generate(textOrBrief) {
   d.notes = [];
   if (b.style?.wall) d.wallColor = b.style.wall;
   if (b.style?.floor) d.floor = b.style.floor;
+  if (b.style?.finishes) d.finishes = { ...b.style.finishes };
   d.name = `${b.style ? b.style.name[0].toUpperCase() + b.style.name.slice(1) + ' ' : ''}${ROOMS[b.roomType].label.toLowerCase()}`.slice(0, 80);
+  d.cabinetFinish = b.style?.cabinetFinish || null;
   LAYOUTS[b.roomType](d, b, b.style?.cabinet);
+  delete d.cabinetFinish;
 
   tidy(d);
   // Clean-up pass: remove anything that ended up clashing, so JAY never hands over a broken plan.
@@ -262,6 +363,7 @@ export function generate(textOrBrief) {
     if (bad) d.items.splice(i, 1);
   }
   autoFix(d); // close small gaps, line up wall cabinets, set corner spacing
+  polish(d);
   const notes = d.notes; delete d.notes;
   const est = estimate(d);
   const issues = checks(d).filter(c => c.level !== 'good');
