@@ -290,7 +290,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
 
   const roomGroup = new THREE.Group(), itemsGroup = new THREE.Group();
   scene.add(roomGroup, itemsGroup);
-  const outline = new THREE.BoxHelper(undefined, '#c8643b');
+  const outline = new THREE.BoxHelper(undefined, '#b8923a');
   outline.visible = false; scene.add(outline);
 
   let design = null, selected = null, roomKey = '', framed = false;
