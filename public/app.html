@@ -17,6 +17,7 @@
     <a class="btn ghost" href="./settings" aria-label="Settings" title="Settings">⚙</a>
     <label class="sr-only" for="workspace">Workspace</label>
     <select id="workspace" class="ws-switch" title="Switch workspace"></select>
+    <button class="btn admin-btn" id="admin" hidden>Admin</button>
     <button class="btn" id="logout">Log out</button>
   </nav>
 </header>
@@ -82,6 +83,16 @@
       <button class="btn" type="button" id="wiz-back">Back</button>
       <button class="btn primary" type="button" id="wiz-next">Next</button>
     </div>
+  </form>
+</dialog>
+<dialog class="jay" id="admin-dialog">
+  <form id="admin-form" novalidate>
+    <div class="jay-head"><div><h2>Enter admin mode</h2><p>Type your password again. Admin mode turns itself off after 1 hour, and everything you do is recorded.</p></div></div>
+    <div class="jay-body">
+      <label class="f">Password<input type="password" id="admin-password" autocomplete="current-password" required></label>
+      <p class="form-error" id="admin-error" role="alert"></p>
+    </div>
+    <div class="jay-actions" style="padding:0 18px 18px"><button class="btn" type="button" id="admin-cancel">Cancel</button><button class="btn primary">Enter admin mode</button></div>
   </form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>

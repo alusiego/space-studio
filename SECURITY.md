@@ -1,0 +1,68 @@
+# Security — My Next Space Studio
+
+How we protect accounts, designs and companies, and how to report a problem.
+
+**Report a security problem:** email security@getmynextspace.com. Please don't post it publicly first.
+
+## Attack tests (run on every change)
+
+`npm test` runs `test/security.test.mjs`: 30 attack tests that play an attacker. If a change reopens a hole, the tests fail and the change must not ship.
+
+| # | Attack | Defence |
+|---|--------|---------|
+| 1–2 | SQL injection in login, names, ids | Every query is parameterised; ids are checked |
+| 3 | Stored script (XSS) in names and projects | All user text is escaped; CSP `script-src 'self'` blocks inline scripts. A browser check confirms no script runs on 7 pages, including admin |
+| 4 | Prototype pollution (`__proto__`) | Only known fields are copied; designs are cleaned |
+| 5 | Hidden control and direction-flipping characters | Refused in names and emails |
+| 6 | Cross-site request forgery | Every change needs the `X-MNSS` header and our own Origin; this is checked before anything else |
+| 7 | Cookie theft through scripts or other sites | Cookie is HttpOnly, SameSite=Lax, and Secure on HTTPS |
+| 8 | Session fixation / made-up tokens | Tokens are 32 random bytes, stored only as a hash; every login creates a new one |
+| 9 | Copied cookie after logout | Logout deletes the session on the server |
+| 10 | Open redirect after login | Only paths on our own site are allowed |
+| 11 | Reading or changing another company's project (IDOR) | Every project query is limited to the user's own company |
+| 12 | Switching into someone else's workspace | Membership is checked |
+| 13 | Making yourself admin through request fields | Admin can only be set by a server command |
+| 14 | Sales or designer acting as owner | Roles are checked on every team action; invites can't create owners |
+| 15 | Stealing or guessing invite links | Long random tokens, tied to the invited email, used once, expire in 7 days |
+| 16 | Admin abuse | Needs the password again; lasts 60 minutes; every action is logged; admins can't open customers' designs |
+| 17 | Password guessing | Account locks for 15 minutes after 8 wrong tries |
+| 18 | Finding which emails have accounts | Same answer for "no such email" and "wrong password" |
+| 19 | Flooding login | 10 logins per minute per address, plus limits on writes and API calls |
+| 20 | Weak or huge passwords | At least 10 characters, common or repeated passwords refused, 200-character limit |
+| 21 | Oversized, broken or deeply nested bodies | 256 KB limit, clean 400 or 413 answers |
+| 22 | Poisoned design data | Item, size, number and colour checks |
+| 23 | Path traversal (`../`) | Only files inside `public/` are served |
+| 24 | Clickjacking and content sniffing | Frame-ancestors none, nosniff, referrer policy, permissions policy, HSTS on HTTPS |
+| 25 | Strange HTTP methods | Unknown routes and methods are refused |
+| 26 | Forged Host header in invite links | Links use the fixed `PUBLIC_ORIGIN` |
+| 27 | Slow-loris (keeping connections hanging) | Header, request and keep-alive timeouts |
+| 28 | Removed or disabled users keeping access | Their sessions end immediately |
+| 29 | Replaying an old save over newer work | Version check (409 conflict) |
+| 30 | Reusing an invite link | Each invite works once |
+
+## Social engineering (tricking people instead of computers)
+
+Code can't stop every trick, so these are our rules:
+
+1. **We never ask for passwords.** Not by email, phone, chat or WhatsApp. The login page says so.
+2. **Staff can't see passwords.** We only store a scrypt hash. Nobody, including admins, can read or "look up" a password.
+3. **Admin power can't be talked into existence.** Only someone with server access can make an admin account (`scripts/make-admin.mjs`). No form, email or support request can do it.
+4. **Admin actions need the password again** and are written to the activity log with time, person and address.
+5. **Invites are tied to one email.** A forwarded or stolen link doesn't work for anyone else.
+6. **Account recovery** (coming with email) will only send links to the email on the account. Support will never change an email or password because someone asks by phone or chat.
+7. **Payments** (coming with Stripe) are handled by Stripe. We never ask for card numbers.
+
+### Staff checklist
+
+- Someone asks for a password, a code, or to "verify your account": **say no and report it.**
+- Someone says they're the owner or the CEO and needs access urgently: **check through a known channel** (call the number already on file), never the one in the message.
+- A request to change an email, a payout or an admin role: **needs written confirmation from the account owner's existing email.**
+- A link to log in sent to you: **don't click it.** Type getmynextspace.com yourself.
+- Keep the server SSH key on one laptop, use a password manager, and turn on two-factor login for GitHub, DigitalOcean, Cloudflare and Stripe.
+
+## Server
+
+- Ubuntu 24.04, firewall allowing only SSH, 80 and 443; SSH with a key only.
+- The app runs as its own `mnss` user with no login, behind Caddy (automatic HTTPS).
+- Daily DigitalOcean backups; the database lives in `/opt/mnss/data`.
+- Secrets live in the server's environment, never in the code or the repo.

@@ -11,7 +11,8 @@ Environment=HOST=127.0.0.1
 Environment=DATA_DIR=/opt/mnss/data
 Environment=HTTPS=1
 Environment=TRUST_PROXY=1
-ExecStart=/usr/bin/node server.mjs
+Environment=PUBLIC_ORIGIN=https://getmynextspace.com
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.mjs
 Restart=always
 RestartSec=3
 NoNewPrivileges=true

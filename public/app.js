@@ -27,9 +27,26 @@ const ago = iso => {
   $('hello').textContent = `Welcome, ${me.user.name.split(' ')[0]} · ${me.company.name}`;
   $('workspace').innerHTML = me.companies.map(c => `<option value="${esc(c.id)}" ${c.id === me.company.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   $('workspace').hidden = me.companies.length < 2;
+  if (me.isPlatformAdmin) {
+    $('admin').hidden = false;
+    if (me.adminModeUntil) $('admin').textContent = 'Admin mode ●';
+  }
   showView();
   loadProjects();
 })();
+
+$('admin').onclick = () => {
+  if (me.adminModeUntil) { location.href = './admin'; return; }
+  $('admin-error').textContent = ''; $('admin-password').value = '';
+  $('admin-dialog').showModal(); $('admin-password').focus();
+};
+$('admin-cancel').onclick = () => $('admin-dialog').close();
+$('admin-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!$('admin-password').value) { $('admin-error').textContent = 'Type your password.'; return; }
+  try { await api('POST', '/api/admin/enter', { password: $('admin-password').value }); location.href = './admin'; }
+  catch (err) { $('admin-error').textContent = err.message; $('admin-password').select(); }
+});
 
 $('workspace').addEventListener('change', async e => {
   try { await api('POST', '/api/auth/switch', { companyId: e.target.value }); location.reload(); }

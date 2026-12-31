@@ -341,3 +341,25 @@ dialog.wizard { width: min(680px, 94vw); }
 .restore-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
 .restore-list li { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 @media (max-width: 560px) { .pick-grid, .pick-grid.three { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- Admin ---------- */
+.admin-bar { display: flex; align-items: center; justify-content: center; gap: 16px; background: #111; color: #f4eedd; padding: 8px 16px; font-size: .88rem; font-weight: 600; }
+.admin-bar span:first-child { color: var(--gold); }
+.admin-bar .btn { background: transparent; color: #fff; border-color: #444; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.metric { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 2px; }
+.metric span { color: var(--muted); font-size: .84rem; }
+.metric strong { font-size: 1.8rem; font-family: var(--serif); }
+.metric small { color: var(--gold-ink); font-weight: 600; font-size: .8rem; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.two-col .card { margin-top: 0; }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 36px; align-items: center; gap: 10px; margin: 8px 0; font-size: .9rem; }
+.bar-row i { display: block; height: 10px; border-radius: 6px; background: var(--gold); min-width: 4px; }
+.bar-row b { text-align: right; }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .76rem; font-weight: 700; background: #eeece6; }
+.pill.bad { background: #fbeceb; color: var(--bad); }
+.pill.warn { background: #fbf4e2; color: #8a6a12; }
+.pill.gold { background: #111; color: #f4eedd; }
+.admin-btn { border-color: var(--gold); color: var(--gold-ink); }
+@media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } .team-table { font-size: .8rem; } }
+.notice { background: var(--accent-soft); border-radius: 10px; padding: 8px 10px; margin: 0; color: var(--ink); }

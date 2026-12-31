@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · My Next Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="admin-bar" role="status"><span>● Admin mode</span><span id="admin-left"></span><button class="btn small" id="exit">Exit admin mode</button></div>
+<header class="site-header app-header">
+  <a class="brand" href="./app" id="brand"></a>
+  <nav aria-label="Admin sections">
+    <a class="btn ghost" href="#overview" data-tab="overview">Overview</a>
+    <a class="btn ghost" href="#companies" data-tab="companies">Companies</a>
+    <a class="btn ghost" href="#users" data-tab="users">Users</a>
+    <a class="btn ghost" href="#activity" data-tab="activity">Activity log</a>
+    <a class="btn" href="./app">Back to my dashboard</a>
+  </nav>
+</header>
+<main class="dash" id="main"><p class="muted">Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./admin.js"></script>
+</body>
+</html>

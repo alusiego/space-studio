@@ -127,9 +127,10 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
 
   async function accountApi(req, res, path, ip) {
     const method = req.method;
+    // Check where the request came from before reading anything else.
+    if (method !== 'GET' && !sameSite(req)) return send(res, 403, { error: 'This request did not come from our site.' });
     const me = accounts.session(readCookie(req, COOKIE));
     const body = method === 'GET' || method === 'DELETE' ? null : await readBody(req);
-    if (method !== 'GET' && !sameSite(req)) return send(res, 403, { error: 'This request did not come from our site.' });
     const need = () => { if (!me) throw new HttpError(401, 'Please log in.'); return me; };
     const setSession = token => ({ 'Set-Cookie': sessionCookie(token, SESSION_DAYS * 86400) });
     let m;
@@ -155,12 +156,26 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     if (path === '/api/team' && method === 'GET') return send(res, 200, accounts.team(need()));
     if (path === '/api/team/invites' && method === 'POST') {
       const { token } = accounts.invite(need(), body || {});
-      const proto = process.env.HTTPS === '1' ? 'https' : 'http';
-      return send(res, 201, { link: `${proto}://${req.headers.host}/invite?token=${token}` });
+      // Build the link from our configured address, never from the request (a forged Host header could point it at a fake site).
+      const origin = process.env.PUBLIC_ORIGIN || `${process.env.HTTPS === '1' ? 'https' : 'http'}://${req.headers.host}`;
+      return send(res, 201, { link: `${origin}/invite?token=${token}` });
     }
     if ((m = path.match(/^\/api\/team\/members\/([\w-]{1,64})$/)) && method === 'DELETE') { accounts.removeMember(need(), m[1]); return send(res, 200, { ok: true }); }
     if (path === '/api/invites/info' && method === 'POST') return send(res, 200, accounts.inviteInfo(body?.token));
     if (path === '/api/invites/accept' && method === 'POST') { accounts.acceptInvite(need(), body?.token); return send(res, 200, { ok: true }); }
+
+    if (path === '/api/admin/enter' && method === 'POST') {
+      if (!allowAuth(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+      return send(res, 200, accounts.enterAdmin(need(), body?.password, ip));
+    }
+    if (path === '/api/admin/exit' && method === 'POST') { accounts.exitAdmin(need(), ip); return send(res, 200, { ok: true }); }
+    if (path === '/api/admin/overview' && method === 'GET') return send(res, 200, accounts.adminOverview(need()));
+    if (path === '/api/admin/companies' && method === 'GET') return send(res, 200, { companies: accounts.adminCompanies(need()) });
+    if (path === '/api/admin/users' && method === 'GET') return send(res, 200, { users: accounts.adminUsers(need()) });
+    if (path === '/api/admin/audit' && method === 'GET') return send(res, 200, { audit: accounts.adminAudit(need()) });
+    if ((m = path.match(/^\/api\/admin\/users\/([\w-]{1,64})\/(unlock|disable|enable)$/)) && method === 'POST') {
+      accounts.adminUserAction(need(), m[1], m[2], ip); return send(res, 200, { ok: true });
+    }
 
     if (path === '/api/projects' && method === 'GET') return send(res, 200, { projects: accounts.listProjects(need()) });
     if (path === '/api/projects' && method === 'POST') {
@@ -199,7 +214,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     const ip = clientIp(req);
     if (path === '/api/health') return send(res, 200, { ok: true });
     if (!allowApi(ip)) return send(res, 429, { error: 'Too many requests. Wait a minute.' }, undefined, { 'Retry-After': '60' });
-    if (/^\/api\/(auth|team|invites|projects|company)(\/|$)/.test(path)) {
+    if (/^\/api\/(auth|team|invites|projects|company|admin)(\/|$)/.test(path)) {
       try {
         const handled = await accountApi(req, res, path, ip);
         if (handled !== null) return handled;
@@ -274,6 +289,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
       if (!e.status) console.error(e);
     }
   });
+  server.headersTimeout = 15_000;   // slow-header attacks
+  server.requestTimeout = 30_000;   // slow-body attacks
+  server.keepAliveTimeout = 5_000;
   server.on('close', () => { clearInterval(purge); try { db.close(); } catch { /* already closed */ } });
   return server;
 }
