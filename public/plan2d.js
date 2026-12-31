@@ -24,7 +24,7 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd, labels = true, u
     return pt.matrixTransform(svg.getScreenCTM().inverse());
   }
 
-  function render(d, sel, bad) {
+  function render(d, sel, bad, guides = []) {
     design = d; selected = sel; problems = bad || new Set();
     const { w: W, d: D } = d.room;
     svg.setAttribute('viewBox', `${-MARGIN} ${-MARGIN} ${W + MARGIN * 2} ${D + MARGIN * 2}`);
@@ -42,7 +42,8 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd, labels = true, u
       <text class="dim" x="${W / 2}" y="${-WALL - 12}" text-anchor="middle">${len(W, { units })}</text>
       <text class="dim" x="${-WALL - 12}" y="${D / 2}" text-anchor="middle" transform="rotate(-90 ${-WALL - 12} ${D / 2})">${len(D, { units })}</text>
       ${zones}
-      ${items}`;
+      ${items}
+      ${guides.map(g => `<line class="guide" x1="${+g.x1}" y1="${+g.y1}" x2="${+g.x2}" y2="${+g.y2}"/>`).join('')}`;
   }
 
   function floorTint(d) {

@@ -40,6 +40,16 @@ How we protect accounts, designs and companies, and how to report a problem.
 | 29 | Replaying an old save over newer work | Version check (409 conflict) |
 | 30 | Reusing an invite link | Each invite works once |
 
+| 31 | Room type named `__proto__` or `constructor` | Room and floor lists have no hidden built-in names (found by these tests and fixed) |
+
+### Smart fitting attack tests (`test/fit-security.test.mjs`, 22 tests)
+
+Designs can arrive from shared links, files or the API, so the fitting code treats every design as hostile:
+unknown fix operations, missing items, NaN/Infinity/huge coordinates, path-like or cross-room item names,
+strange rotations, prototype pollution, floods of 100,000 operations, the 300-item limit, 300 stacked copies,
+loops that never settle, extra fields trying to change an item's size, and markup in names. None of them can
+crash the checker, freeze the browser, break the plan or inject code.
+
 ## Social engineering (tricking people instead of computers)
 
 Code can't stop every trick, so these are our rules:

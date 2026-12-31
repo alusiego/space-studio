@@ -4,6 +4,7 @@
 // An item's x,y is its centre. rot is 0, 90, 180 or 270.
 // At rot 0 the item's back is against the back wall and its front faces +y.
 import { ROOMS, findItem } from './catalog.js';
+import { fitChecks } from './fit.js';
 
 export const ROTATIONS = [0, 90, 180, 270];
 const FRONT = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
@@ -48,14 +49,18 @@ export function heightRange(design, item) {
 
 const round = v => Math.round(v * 10) / 10;
 
-/** Clamp an item inside the room; wall items are pushed flat against the nearest wall. */
-export function place(design, item, x, y) {
+/**
+ * Clamp an item inside the room; wall items are pushed flat against the nearest wall.
+ * keepWall = true keeps a wall item on the wall it is already on (used by fixes and snapping,
+ * so sliding a cabinet into a corner never flips it onto the side wall).
+ */
+export function place(design, item, x, y, keepWall = false) {
   const s = spec(design, item);
   if (!s) return item;
   const { w: W, d: D } = design.room;
   if (s.wall) {
     const dist = { 0: y, 180: D - y, 90: x, 270: W - x };
-    const rot = ROTATIONS.reduce((best, r) => (dist[r] < dist[best] ? r : best), 0);
+    const rot = keepWall && ROTATIONS.includes(item.rot) ? item.rot : ROTATIONS.reduce((best, r) => (dist[r] < dist[best] ? r : best), 0);
     item.rot = rot;
     const half = s.d / 2, along = s.w / 2;
     if (rot === 0) { item.y = half; item.x = clamp(x, along, W - along); }
@@ -170,7 +175,7 @@ function gapBetween(fa, fb) {
  * Design checks. Each check: { level: 'problem' | 'tip' | 'good', text, items: [uid] }.
  * The guidance numbers are common planning rules of thumb, not building codes.
  */
-export function checks(design) {
+export function checks(design, fmt = n => `${Math.round(n)} cm`) {
   const out = [];
   const { w: W, d: D } = design.room;
   const byRole = role => design.items.filter(i => spec(design, i)?.role === role);
@@ -185,7 +190,8 @@ export function checks(design) {
   for (let i = 0; i < design.items.length; i++) {
     for (let j = i + 1; j < design.items.length; j++) {
       const a = design.items[i], b = design.items[j];
-      if (overlaps(design, a, b)) {
+      const twin = a.ref === b.ref && a.rot === b.rot && Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y);
+      if (!twin && overlaps(design, a, b)) {
         out.push({ level: 'problem', text: `${spec(design, a).name} and ${spec(design, b).name} overlap.`, items: [a.uid, b.uid] });
       }
     }
@@ -202,9 +208,9 @@ export function checks(design) {
       const legs = [centreDistance(design, sink, stove), centreDistance(design, stove, fridge), centreDistance(design, fridge, sink)];
       const total = legs.reduce((a, b) => a + b, 0);
       const short = legs.some(l => l < 120), long = legs.some(l => l > 275);
-      if (total > 790 || long) out.push({ level: 'tip', text: `Work triangle is ${Math.round(total)} cm. Sink, cooker and fridge are a long walk apart (aim for each side 120–275 cm, total under 790 cm).`, items: [sink.uid, stove.uid, fridge.uid] });
-      else if (short) out.push({ level: 'tip', text: 'Sink, cooker and fridge are very close together. Leave at least 120 cm between each for counter space.', items: [sink.uid, stove.uid, fridge.uid] });
-      else out.push({ level: 'good', text: `Good work triangle: ${Math.round(total)} cm between sink, cooker and fridge.`, items: [sink.uid, stove.uid, fridge.uid] });
+      if (total > 790 || long) out.push({ level: 'tip', text: `Work triangle is ${fmt(total)}. Sink, cooker and fridge are a long walk apart (aim for each side ${fmt(120)}–${fmt(275)}, total under ${fmt(790)}).`, items: [sink.uid, stove.uid, fridge.uid] });
+      else if (short) out.push({ level: 'tip', text: `Sink, cooker and fridge are very close together. Leave at least ${fmt(120)} between each for counter space.`, items: [sink.uid, stove.uid, fridge.uid] });
+      else out.push({ level: 'good', text: `Good work triangle: ${fmt(total)} between sink, cooker and fridge.`, items: [sink.uid, stove.uid, fridge.uid] });
     } else {
       out.push({ level: 'tip', text: 'Add a sink unit, a cooker and a fridge to check the work triangle.', items: [] });
     }
@@ -212,25 +218,25 @@ export function checks(design) {
       const f = footprint(design, it);
       const tight = design.items.some(o => o.uid !== it.uid && spec(design, o)?.wall && (spec(design, o).lift || 0) < 100 && gapBetween(f, footprint(design, o)) < 100);
       const wallGap = Math.min(f.x1, f.y1, W - f.x2, D - f.y2);
-      if (tight || wallGap < 100) out.push({ level: 'tip', text: 'Leave about 100 cm of walkway around the island.', items: [it.uid] });
+      if (tight || wallGap < 100) out.push({ level: 'tip', text: `Leave about ${fmt(100)} of walkway around the island.`, items: [it.uid] });
     }
   }
 
   if (design.roomType === 'bathroom') {
     for (const t of byRole('toilet')) {
       const by = zoneBlocked(design, frontZone(design, t, 60), t);
-      if (by) out.push({ level: 'problem', text: `The toilet needs about 60 cm of free space in front; the ${by} is in the way.`, items: [t.uid, blockedBy].filter(Boolean) });
+      if (by) out.push({ level: 'problem', text: `The toilet needs about ${fmt(60)} of free space in front; the ${by} is in the way.`, items: [t.uid, blockedBy].filter(Boolean) });
       const s = spec(design, t);
       const side = { ...footprint(design, t) };
       const sideways = t.rot === 0 || t.rot === 180;
       const zone = sideways ? { x1: t.x - 40, x2: t.x + 40, y1: side.y1, y2: side.y2 } : { x1: side.x1, x2: side.x2, y1: t.y - 40, y2: t.y + 40 };
       const cramped = zone.x1 < -0.5 || zone.y1 < -0.5 || zone.x2 > W + 0.5 || zone.y2 > D + 0.5 ||
         design.items.some(o => o.uid !== t.uid && !spec(design, o).structure && rectsOverlap(zone, footprint(design, o)) && (spec(design, o).lift || 0) < 100);
-      if (cramped) out.push({ level: 'tip', text: `Give the ${s.name.toLowerCase()} about 40 cm from its centre to anything on either side.`, items: [t.uid] });
+      if (cramped) out.push({ level: 'tip', text: `Give the ${s.name.toLowerCase()} about ${fmt(40)} from its centre to anything on either side.`, items: [t.uid] });
     }
     for (const b of byRole('basin')) {
       const by = zoneBlocked(design, frontZone(design, b, 70), b);
-      if (by) out.push({ level: 'tip', text: `Leave about 70 cm in front of the vanity; the ${by} is close.`, items: [b.uid, blockedBy].filter(Boolean) });
+      if (by) out.push({ level: 'tip', text: `Leave about ${fmt(70)} in front of the vanity; the ${by} is close.`, items: [b.uid, blockedBy].filter(Boolean) });
     }
   }
 
@@ -251,9 +257,11 @@ export function checks(design) {
   if (design.roomType === 'office') {
     for (const desk of byRole('desk')) {
       const by = zoneBlocked(design, frontZone(design, desk, 90), desk, ['chair']);
-      if (by) out.push({ level: 'tip', text: `Leave about 90 cm behind the desk to move your chair; the ${by} is in the way.`, items: [desk.uid, blockedBy].filter(Boolean) });
+      if (by) out.push({ level: 'tip', text: `Leave about ${fmt(90)} behind the desk to move your chair; the ${by} is in the way.`, items: [desk.uid, blockedBy].filter(Boolean) });
     }
   }
+
+  out.push(...fitChecks(design, fmt));
 
   if (!out.some(c => c.level === 'problem') && design.items.length) {
     out.unshift({ level: 'good', text: 'No clashes: everything fits.', items: [] });

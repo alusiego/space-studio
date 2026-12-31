@@ -2,6 +2,7 @@
 // Sizes are in centimetres: w = width (left-right), d = depth (front-back), h = height.
 // lift = height above the floor (for wall-mounted things like wall cabinets or mirrors).
 // wall = true means the item snaps flat against the nearest wall.
+// onTop = true means it sits on a worktop (the checker warns if nothing is under it).
 // price = rough guide price in USD, used for the estimate list.
 
 export const STRUCTURE = [
@@ -9,7 +10,8 @@ export const STRUCTURE = [
   { ref: 'window', name: 'Window', w: 120, d: 10, h: 120, lift: 90, price: 0, color: '#bcd7ea', shape: 'window', wall: true, structure: true },
 ];
 
-export const ROOMS = {
+// Built on a null prototype so names like __proto__ or constructor are never mistaken for rooms.
+export const ROOMS = Object.assign(Object.create(null), {
   kitchen: {
     label: 'Kitchen',
     blurb: 'Cabinets, appliances, an island and a work triangle check.',
@@ -17,11 +19,15 @@ export const ROOMS = {
     wallColor: '#f3efe7',
     floor: 'oak',
     items: [
+      { ref: 'base-30', name: 'Base cabinet 30', w: 30, d: 60, h: 90, price: 210, color: '#ffffff', shape: 'cabinet', wall: true },
+      { ref: 'base-45', name: 'Base cabinet 45', w: 45, d: 60, h: 90, price: 270, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'base-60', name: 'Base cabinet 60', w: 60, d: 60, h: 90, price: 320, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'base-90', name: 'Base cabinet 90', w: 90, d: 60, h: 90, price: 420, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'drawers-60', name: 'Drawer unit 60', w: 60, d: 60, h: 90, price: 460, color: '#ffffff', shape: 'drawers', wall: true },
       { ref: 'sink-90', name: 'Sink unit 90', w: 90, d: 60, h: 90, price: 610, color: '#ffffff', shape: 'sink', wall: true, role: 'sink' },
+      { ref: 'wall-30', name: 'Wall cabinet 30', w: 30, d: 35, h: 72, lift: 145, price: 150, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'wall-60', name: 'Wall cabinet 60', w: 60, d: 35, h: 72, lift: 145, price: 220, color: '#ffffff', shape: 'cabinet', wall: true },
+      { ref: 'wall-90', name: 'Wall cabinet 90', w: 90, d: 35, h: 72, lift: 145, price: 290, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'tall-60', name: 'Tall pantry 60', w: 60, d: 60, h: 220, price: 780, color: '#ffffff', shape: 'cabinet', wall: true },
       { ref: 'fridge', name: 'Fridge freezer', w: 70, d: 68, h: 190, price: 1100, color: '#d9dde2', shape: 'appliance', wall: true, role: 'fridge' },
       { ref: 'range', name: 'Range cooker 60', w: 60, d: 62, h: 91, price: 900, color: '#2c3035', shape: 'range', wall: true, role: 'stove' },
@@ -30,7 +36,7 @@ export const ROOMS = {
       { ref: 'stool', name: 'Bar stool', w: 40, d: 40, h: 75, price: 120, color: '#8a6a4a', shape: 'stool' },
       { ref: 'pana-nr-bx471', brand: 'Panasonic', model: 'NR-BX471', name: 'Panasonic NR-BX471 fridge', w: 68.6, d: 69.5, h: 179, color: '#c9ced3', shape: 'appliance', wall: true, role: 'fridge', note: '2-door bottom freezer. 686 × 695 × 1790 mm.', source: 'https://www.panasonic.com/ph/consumer/kitchen-appliance/refrigerator/2-door-bottom-freezer-refrigerator/nr-bx471cpsp.html' },
       { ref: 'sam-nv7b44205ak', brand: 'Samsung', model: 'NV7B44205AK', name: 'Samsung Dual Cook oven, in base unit', w: 60, d: 60, h: 90, color: '#1d2023', shape: 'oven', wall: true, role: 'stove', note: 'Built-in oven 595 × 596 × 570 mm, shown in a 60 cm base housing.', source: 'https://markselectrical.co.uk/nv7b44205ak/u4_samsung-built-in-electric-single-oven' },
-      { ref: 'sam-ms23k3513', brand: 'Samsung', model: 'MS23K3513AS', name: 'Samsung 23 L microwave', w: 48.9, d: 37.4, h: 27.5, lift: 92, color: '#2a2d31', shape: 'microwave', wall: true, note: 'Freestanding, sits on the worktop. 489 × 275 × 374 mm.', source: 'https://www.samsung.com/africa_en/microwave-ovens/solo/microwave-solo-ms23k3513ak-eu' },
+      { ref: 'sam-ms23k3513', brand: 'Samsung', model: 'MS23K3513AS', name: 'Samsung 23 L microwave', w: 48.9, d: 37.4, h: 27.5, lift: 92, color: '#2a2d31', shape: 'microwave', wall: true, onTop: true, note: 'Freestanding, sits on the worktop. 489 × 275 × 374 mm.', source: 'https://www.samsung.com/africa_en/microwave-ovens/solo/microwave-solo-ms23k3513ak-eu' },
       { ref: 'ikea-metod-60', brand: 'IKEA', model: 'METOD 60×60×80', name: 'IKEA METOD base cabinet 60', w: 60, d: 60, h: 92, color: '#ffffff', shape: 'cabinet', wall: true, note: 'Frame 60 × 60 × 80 cm; shown with 8 cm legs and a worktop.', source: 'https://www.ikea.com/sg/en/p/metod-base-cabinet-white-90270889/' },
     ],
   },
@@ -87,15 +93,15 @@ export const ROOMS = {
       { ref: 'lamp', name: 'Floor lamp', w: 35, d: 35, h: 165, price: 95, color: '#c9a86a', shape: 'lamp' },
     ],
   },
-};
+});
 
-export const FLOORS = {
+export const FLOORS = Object.assign(Object.create(null), {
   oak: { label: 'Light oak', color: '#d8b98c' },
   walnut: { label: 'Walnut', color: '#8a6446' },
   tile: { label: 'Grey tile', color: '#c9cdd1' },
   carpet: { label: 'Soft carpet', color: '#e4d9cc' },
   concrete: { label: 'Concrete', color: '#a9a9a6' },
-};
+});
 
 export function itemsFor(roomType) {
   const room = ROOMS[roomType];

@@ -1,6 +1,7 @@
 // JAY: turns a plain description into a finished, editable room design.
 // This version runs on rules (no AI cost, instant, works offline). A language model can be added
 // behind the same function later: it only has to return the same "brief" object that read() returns.
+import { autoFix } from './fit.js';
 import { ROOMS, findItem } from './catalog.js';
 import { newDesign, addItem, place, checks, estimate } from './design.js';
 
@@ -260,6 +261,7 @@ export function generate(textOrBrief) {
     const bad = checks(d).some(c => c.level === 'problem' && c.items.includes(it.uid) && c.text.includes('overlap'));
     if (bad) d.items.splice(i, 1);
   }
+  autoFix(d); // close small gaps, line up wall cabinets, set corner spacing
   const notes = d.notes; delete d.notes;
   const est = estimate(d);
   const issues = checks(d).filter(c => c.level !== 'good');

@@ -5,6 +5,7 @@ import { LOGO } from './icons.js';
 import * as store from './storage.js';
 import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './settings.js';
 import { generate, EXAMPLES } from './jay.js';
+import { snapItem, applyFix, autoFix } from './fit.js';
 import { api, whoAmI } from './api.js';
 
 const S = getSettings();
@@ -26,6 +27,9 @@ let design;
 let selected = null;
 let dirty = false;
 let lastProblems = new Set();
+let lastChecks = [];
+let guides = [];
+const L = n => len(n, S);
 const past = [], future = [];
 
 function snapshot() { return JSON.stringify(design); }
@@ -49,18 +53,27 @@ function markDirty() {
 }
 
 // ---------- Views ----------
+// Smart snapping first (edges, corners, cabinets below); the plain grid only when nothing is close.
 function snap(it) {
-  if (!S.snap || !it) return;
-  place(design, it, Math.round(it.x / S.snap) * S.snap, Math.round(it.y / S.snap) * S.snap);
+  if (!it) return;
+  const r = snapItem(design, it, it.x, it.y);
+  guides = r.guides;
+  if (!r.snapped && S.snap) place(design, it, Math.round(it.x / S.snap) * S.snap, Math.round(it.y / S.snap) * S.snap);
 }
 const plan = createPlan($('plan'), {
   labels: S.labels,
   units: S.units,
   onSelect: id => select(id),
   onMove: it => { snap(it); renderAll({ quick: true }); },
-  onMoveEnd: () => { commit(dragStart); dragStart = null; },
+  onMoveEnd: endDrag,
 });
 let dragStart = null;
+function endDrag() {
+  guides = [];
+  const changed = dragStart !== null && dragStart !== snapshot();
+  commit(dragStart); dragStart = null;
+  if (!changed) renderAll({ quick: true });
+}
 $('plan').addEventListener('pointerdown', () => { dragStart = snapshot(); }, true);
 
 let view = null;
@@ -68,7 +81,7 @@ import('./view3d.js').then(m => {
   view = m.createView($('view3d'), {
     onSelect: id => select(id),
     onMove: it => { snap(it); renderAll({ quick: true }); },
-    onMoveEnd: () => { commit(dragStart); dragStart = null; },
+    onMoveEnd: endDrag,
   });
   $('view3d').addEventListener('pointerdown', () => { dragStart = snapshot(); }, true);
   view.setQuality(S.quality);
@@ -86,9 +99,10 @@ function select(id) {
 
 function renderAll({ quick = false } = {}) {
   if (!design) return;
-  const list = checks(design);
+  const list = checks(design, L);
+  lastChecks = list;
   lastProblems = new Set(list.filter(c => c.level === 'problem').flatMap(c => c.items));
-  plan.render(design, selected, lastProblems);
+  plan.render(design, selected, lastProblems, guides);
   view?.render(design, selected);
   $('empty-hint').hidden = design.items.length > 0;
   if (quick) return;
@@ -145,12 +159,34 @@ function renderSelected() {
 }
 
 function renderChecks(list) {
+  const autos = list.filter(c => c.fix?.auto).length;
+  $('fix-all').hidden = !autos;
+  $('fix-all').textContent = `Tidy up (${autos})`;
   if (!design.items.length) { $('checks').innerHTML = '<li class="tip"><span class="dot"></span><span>Add some furniture and checks will appear here.</span></li>'; return; }
-  $('checks').innerHTML = list.map(c => `<li class="${c.level}" ${c.items.length ? `data-items="${esc(c.items.join(','))}" tabindex="0" title="Show on the plan"` : ''}><span class="dot"></span><span>${esc(c.text)}</span></li>`).join('');
+  $('checks').innerHTML = list.map((c, i) => `<li class="${c.level}" ${c.items.length ? `data-items="${esc(c.items.join(','))}" tabindex="0" title="Show on the plan"` : ''}><span class="dot"></span><span>${esc(c.text)}${c.fix ? `<br><button type="button" class="btn small fix" data-fix="${i}">${esc(c.fix.label)}</button>` : ''}</span></li>`).join('');
 }
 $('checks').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-fix]');
+  if (btn) {
+    const c = lastChecks[Number(btn.dataset.fix)];
+    if (!c?.fix) return;
+    const before = snapshot();
+    applyFix(design, c.fix);
+    commit(before);
+    toast(`Done: ${c.fix.label.toLowerCase()}. Press Ctrl+Z to undo.`);
+    return;
+  }
   const li = e.target.closest('li[data-items]');
   if (li) select(li.dataset.items.split(',')[0]);
+});
+$('checks').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-items]')) { e.preventDefault(); select(e.target.dataset.items.split(',')[0]); }
+});
+$('fix-all').addEventListener('click', () => {
+  const before = snapshot();
+  const n = autoFix(design, L);
+  commit(before);
+  toast(n ? `Tidied ${n} thing${n === 1 ? '' : 's'}. Press Ctrl+Z to undo.` : 'Nothing to tidy.');
 });
 
 function renderEstimate() {

@@ -335,3 +335,14 @@ test('30. Used invite links and expired sessions can\'t be replayed', async () =
   assert.equal((await m('POST', '/api/invites/accept', { token })).status, 200);
   assert.equal((await m('POST', '/api/invites/accept', { token })).status, 404);
 });
+
+test('31. Room types named after hidden JavaScript properties (__proto__, constructor) are refused', async () => {
+  const a = await newUser();
+  for (const roomType of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
+    const d = { ...design(), roomType, items: [] };
+    assert.equal((await a('POST', '/api/projects', { design: d, mode: 'blank' })).status, 400, roomType);
+    assert.equal((await fetch(base + '/api/designs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MNSS': '1' }, body: JSON.stringify({ design: d }) })).status, 400, roomType);
+  }
+  assert.equal((await a('GET', '/api/auth/me')).status, 200, 'server still fine');
+});
+
