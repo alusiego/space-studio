@@ -283,7 +283,9 @@ export function checks(design, fmt = n => `${Math.round(n)} cm`) {
   if (!out.some(c => c.level === 'problem') && design.items.length) {
     out.unshift({ level: 'good', text: 'No clashes: everything fits.', items: [] });
   }
-  return out;
+  // Problems first (things that can't work), then what's good, then tips.
+  const rank = { problem: 0, good: 1, tip: 2 };
+  return out.map((c, i) => [c, i]).sort((a, b) => rank[a[0].level] - rank[b[0].level] || a[1] - b[1]).map(([c]) => c);
 }
 
 /** Shopping list grouped by item, with a total. */

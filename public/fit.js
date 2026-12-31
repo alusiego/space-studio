@@ -323,6 +323,8 @@ export function fitChecks(design, fmt = CM) {
           if (!p) return;
           // Up to 10 cm against a plain wall is a normal filler strip (and gives a fridge door room to swing).
           if ((!left || !right) && !(cornerLeft || cornerRight) && g <= 10) return;
+          // Next to a fridge, a few centimetres is on purpose: it lets the door swing open fully.
+          if ((left?.s.role === 'fridge' || right?.s.role === 'fridge') && g <= 10) return;
           const ops = moveAlong(design, p.it, p === right ? -g : g);
           const what = !left || !right ? 'the wall' : (p === right ? lc(left.s) : lc(right.s));
           out.push({ level: 'tip', kind: 'gap', text: `${fmt(g)} gap on the ${where} between the ${lc(p.s)} and ${what}. Close it, or plan a filler strip.`, items: [p.it.uid], fix: ops && { label: 'Close the gap', ops, auto: true } });
