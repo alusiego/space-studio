@@ -433,3 +433,72 @@ dialog.product-form .jay-body { max-height: 68vh; overflow: auto; }
 .view-tabs { flex-wrap: wrap; }
 .view-tabs button, .view-tabs .btn { white-space: nowrap; }
 @media (max-width: 1600px) { .view-tabs .hint { display: none; } }
+
+.checks li .options { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+.checks li .options .meta { font-size: .76rem; color: var(--muted); margin: 0 4px 0 0; }
+.checks li .options .btn.fix { margin-top: 0; }
+
+/* ---------- JAY: a rolling, bouncing chrome ball ----------
+   States (data-state): idle = gentle bob and rock; work = rolls back and forth, bouncing with squash and speed
+   lines; done = one happy bounce. The highlight stays put while the grooves turn, so you can see it roll. */
+.jayball { position: relative; display: inline-block; width: var(--s, 20px); height: calc(var(--s, 20px) * 1.3); vertical-align: middle; flex: none; }
+.jayball.big { width: calc(var(--s) * 2.6); }
+.jay-hop { position: absolute; left: 0; bottom: calc(var(--s) * .16); width: var(--s); height: var(--s); }
+.jayball.big .jay-hop { left: calc(50% - var(--s) / 2); }
+.jay-ball { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; perspective: calc(var(--s) * 2.5);
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 6%, #eef1f4 12%, #c3c9d0 34%, #7d858e 62%, #353a40 88%, #1d2024 100%);
+  box-shadow: inset calc(var(--s) * -.08) calc(var(--s) * -.1) calc(var(--s) * .16) rgba(0,0,0,.4), inset calc(var(--s) * .05) calc(var(--s) * .05) calc(var(--s) * .1) rgba(255,255,255,.6), 0 calc(var(--s) * .04) calc(var(--s) * .1) rgba(0,0,0,.25); }
+.jay-seams { position: absolute; inset: -2%; border-radius: 50%;
+  background:
+    linear-gradient(90deg, transparent 41%, rgba(22,25,29,.8) 42% 45%, transparent 46% 54%, rgba(22,25,29,.8) 55% 58%, transparent 59%),
+    linear-gradient(0deg, transparent 47%, #b8923a 47.5% 52.5%, transparent 53%);
+  mix-blend-mode: multiply; }
+.jay-seams::after { content: ''; position: absolute; left: 44%; top: 44%; width: 12%; height: 12%; border-radius: 50%; background: radial-gradient(circle, #ffe9b0, #b8923a 70%); box-shadow: 0 0 calc(var(--s) * .12) #ffd27a; }
+.jay-shine { position: absolute; left: 16%; top: 10%; width: 36%; height: 26%; border-radius: 50%; background: radial-gradient(ellipse, rgba(255,255,255,.95), rgba(255,255,255,0) 70%); transform: rotate(-24deg); }
+.jay-shadow { position: absolute; left: 6%; bottom: 0; width: calc(var(--s) * .88); height: calc(var(--s) * .16); border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.45), rgba(0,0,0,0) 70%); }
+.jayball.big .jay-shadow { left: calc(50% - var(--s) * .44); }
+.jay-btn .jayball { margin: -4px 6px -4px -2px; }
+
+/* idle: breathing bob, slow rock */
+.jayball[data-state="idle"] .jay-hop { animation: jay-bob 2.6s ease-in-out infinite; }
+.jayball[data-state="idle"] .jay-seams { animation: jay-spin 7s linear infinite; }
+.jayball[data-state="idle"] .jay-shadow { animation: jay-shade 2.6s ease-in-out infinite; }
+.jay-btn:hover .jayball[data-state="idle"] .jay-seams { animation: jay-spin 1.4s linear infinite; }
+
+/* work: roll side to side (grooves turn with the travel), bounce with squash, speed lines */
+.jayball[data-state="work"] .jay-hop { animation: jay-travel 1.1s ease-in-out infinite alternate; }
+.jayball[data-state="work"] .jay-ball { animation: jay-bounce .38s cubic-bezier(.3,0,.7,1) infinite; transform-origin: 50% 100%; }
+.jayball[data-state="work"] .jay-seams { animation: jay-tumble .55s linear infinite; }
+.jayball[data-state="work"] .jay-shadow { animation: jay-shade-fast .38s cubic-bezier(.3,0,.7,1) infinite; }
+.jayball[data-state="work"] .jay-hop::before { content: ''; position: absolute; top: 30%; right: 92%; width: 70%; height: 40%;
+  background: repeating-linear-gradient(0deg, rgba(184,146,58,.65) 0 2px, transparent 2px 6px); border-radius: 4px; opacity: .8; filter: blur(.3px); animation: jay-lines .2s linear infinite; }
+.jayball:not(.big)[data-state="work"] .jay-hop { animation: none; }
+.jayball:not(.big)[data-state="work"] .jay-seams { animation: jay-tumble .5s linear infinite; }
+
+/* done: one big happy bounce */
+.jayball[data-state="done"] .jay-ball { animation: jay-happy .9s cubic-bezier(.2,.9,.3,1.2) 1; transform-origin: 50% 100%; }
+.jayball[data-state="done"] .jay-seams { animation: jay-spin .9s ease-out 1; }
+
+@keyframes jay-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14%); } }
+@keyframes jay-rock { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(20deg); } }
+@keyframes jay-shade { 0%, 100% { transform: scaleX(1); opacity: .9; } 50% { transform: scaleX(.75); opacity: .55; } }
+@keyframes jay-spin { to { transform: rotate(360deg); } }
+/* Working: the grooves turn every way at once, like a ball tumbling at speed. */
+@keyframes jay-tumble {
+  0% { transform: rotate(0deg) rotateX(0deg) rotateY(0deg); }
+  25% { transform: rotate(110deg) rotateX(65deg) rotateY(25deg); }
+  50% { transform: rotate(200deg) rotateX(0deg) rotateY(70deg); }
+  75% { transform: rotate(290deg) rotateX(-65deg) rotateY(20deg); }
+  100% { transform: rotate(360deg) rotateX(0deg) rotateY(0deg); }
+}
+@keyframes jay-travel { from { transform: translateX(-75%); } to { transform: translateX(75%); } }
+@keyframes jay-roll { from { transform: rotate(-270deg); } to { transform: rotate(270deg); } }
+@keyframes jay-bounce { 0%, 100% { transform: translateY(0) scale(1.12, .86); } 15% { transform: translateY(-6%) scale(.94, 1.06); } 50% { transform: translateY(-42%) scale(1, 1); } 85% { transform: translateY(-6%) scale(.96, 1.04); } }
+@keyframes jay-shade-fast { 0%, 100% { transform: scaleX(1.05); opacity: 1; } 50% { transform: scaleX(.5); opacity: .35; } }
+@keyframes jay-lines { from { transform: translateX(0); } to { transform: translateX(-30%); } }
+@keyframes jay-happy { 0% { transform: translateY(0) scale(1.15, .85); } 35% { transform: translateY(-70%) scale(.92, 1.08); } 65% { transform: translateY(0) scale(1.1, .9); } 80% { transform: translateY(-14%) scale(1, 1); } 100% { transform: translateY(0) scale(1, 1); } }
+
+:root[data-motion="reduce"] .jayball *, :root[data-motion="reduce"] .jayball *::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .jayball *, .jayball *::before { animation: none !important; } }
+.jay-working { display: grid; justify-items: center; gap: 10px; padding: 26px 0; }
+.jay-working p { margin: 0; color: var(--muted); font-weight: 600; }

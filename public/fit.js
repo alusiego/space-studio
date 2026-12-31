@@ -247,6 +247,15 @@ export function applyFix(design, fix) {
       if (![op.x, op.y].every(Number.isFinite)) continue;
       if ([0, 90, 180, 270].includes(op.rot) && spec(design, it)?.wall) it.rot = op.rot;
       place(design, it, op.x, op.y, op.keepWall === true || [0, 90, 180, 270].includes(op.rot)); changed = true;
+    } else if (op.op === 'swap') {
+      // Change an item for another catalog item (same colour and finish), e.g. a narrower cabinet.
+      const it = design.items.find(i => i.uid === op.uid);
+      if (!it || typeof op.ref !== 'string' || ![op.x, op.y].every(Number.isFinite)) continue;
+      const next = spec({ ...design, items: [] }, { ref: op.ref });
+      if (!next) continue;
+      it.ref = op.ref;
+      place(design, it, op.x, op.y, true);
+      changed = true;
     } else if (op.op === 'add') {
       if (![op.x, op.y].every(Number.isFinite) || design.items.length >= 300) continue;
       try {

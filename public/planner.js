@@ -6,6 +6,7 @@ import * as store from './storage.js';
 import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './settings.js';
 import { generate, EXAMPLES } from './jay.js';
 import { snapItem, applyFix, autoFix } from './fit.js';
+import { fixOptions } from './fixes.js';
 import { toItem } from './product.js';
 import { FINISHES, SLOTS, EXTRAS, finishMenu } from './materials.js';
 import { electricalPlan, electricalCsv } from './electrical.js';
@@ -188,9 +189,41 @@ function renderChecks(list) {
   $('fix-all').hidden = !autos;
   $('fix-all').textContent = `Tidy up (${autos})`;
   if (!design.items.length) { $('checks').innerHTML = '<li class="tip"><span class="dot"></span><span>Add some furniture and checks will appear here.</span></li>'; return; }
-  $('checks').innerHTML = list.map((c, i) => `<li class="${c.level}" ${c.items.length ? `data-items="${esc(c.items.join(','))}" tabindex="0" title="Show on the plan"` : ''}><span class="dot"></span><span>${esc(c.text)}${c.fix ? `<br><button type="button" class="btn small fix" data-fix="${i}">${esc(c.fix.label)}</button>` : ''}</span></li>`).join('');
+  $('checks').innerHTML = list.map((c, i) => `<li class="${c.level}" ${c.items.length ? `data-items="${esc(c.items.join(','))}" tabindex="0" title="Show on the plan"` : ''}><span class="dot"></span><span>${esc(c.text)}${c.fix ? `<br><button type="button" class="btn small fix" data-fix="${i}">${esc(c.fix.label)}</button>` : ''}${c.level === 'problem' ? `<span class="options" data-options="${i}"><span class="meta">Finding options…</span></span>` : ''}</span></li>`).join('');
+  scheduleOptions(list);
+}
+// Options for problems are worked out just after the list shows (trying fixes takes a moment), and only for
+// the design as it is now: if it changes in between, the old answer is thrown away.
+let optionsTimer = null, lastOptions = [];
+function scheduleOptions(list) {
+  clearTimeout(optionsTimer);
+  const stamp = snapshot();
+  optionsTimer = setTimeout(() => {
+    if (stamp !== snapshot()) return;
+    let n = 0;
+    lastOptions = list.map(c => (c.level === 'problem' ? fixOptions(design, c, L, n++) : []));
+    list.forEach((c, i) => {
+      const box = $('checks').querySelector(`[data-options="${i}"]`);
+      if (!box) return;
+      const opts = lastOptions[i];
+      box.innerHTML = opts.length
+        ? `<span class="meta">Options:</span>` + opts.map((o, j) => `<button type="button" class="btn small fix" data-opt="${i}:${j}">${esc(o.label)}</button>`).join('')
+        : `<span class="meta">No automatic fix: move or remove one of these by hand.</span>`;
+    });
+  }, 180);
 }
 $('checks').addEventListener('click', e => {
+  const opt = e.target.closest('button[data-opt]');
+  if (opt) {
+    const [i, j] = opt.dataset.opt.split(':').map(Number);
+    const o = lastOptions[i]?.[j];
+    if (!o) return;
+    const before = snapshot();
+    applyFix(design, { ops: o.ops });
+    commit(before);
+    toast(`Done: ${o.label.toLowerCase()}. Press Ctrl+Z to undo.`);
+    return;
+  }
   const btn = e.target.closest('button[data-fix]');
   if (btn) {
     const c = lastChecks[Number(btn.dataset.fix)];
@@ -522,7 +555,23 @@ $('jay-form').addEventListener('submit', e => {
   if (text.length < 3) { $('jay-text').focus(); return; }
   askJay(text);
 });
+/** JAY's mood: 'idle', 'work' or 'done' (every JAY ball on the page). */
+function jayMood(state) { document.querySelectorAll('.jayball').forEach(b => { b.dataset.state = state; }); }
+let jayBusy = false;
 function askJay(text) {
+  if (jayBusy) return;
+  jayBusy = true;
+  jayMood('work');
+  $('jay-reply').hidden = true;
+  // Let JAY roll for a moment so you see it working, then design.
+  setTimeout(() => {
+    try { designNow(text); } finally {
+      jayMood('done');
+      setTimeout(() => { jayMood('idle'); jayBusy = false; }, 900);
+    }
+  }, 700);
+}
+function designNow(text) {
   const { design: made, reply } = generate(text);
   const before = snapshot();
   if (S.jayMode === 'new' && designId && !projectId) { designId = null; history.replaceState(null, '', `?room=${made.roomType}`); }

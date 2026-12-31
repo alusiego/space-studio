@@ -214,6 +214,9 @@ $('wiz-next').onclick = async () => {
       const { design, reply } = generate(text);
       await createAndOpen(design, 'guided', reply);
     } else {
+      // JAY rolls in the wizard while it designs.
+      $('wiz-body').innerHTML = `<div class="jay-working"><span class="jayball big" data-state="work" style="--s:56px" aria-hidden="true"><span class="jay-hop"><span class="jay-ball"><span class="jay-seams"></span><span class="jay-shine"></span></span></span><span class="jay-shadow"></span></span><p>JAY is designing your room…</p></div>`;
+      await new Promise(ok => setTimeout(ok, 900));
       const { design, reply } = generate(wiz.text);
       await createAndOpen(design, 'jay', reply);
     }
