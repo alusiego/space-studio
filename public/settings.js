@@ -70,8 +70,8 @@ export function applyTheme(s = getSettings()) {
 /** Show a length in the chosen unit. Lengths are always stored in centimetres. */
 export function len(cm, s = getSettings()) {
   if (s.units === 'in') {
-    const inches = cm / 2.54;
-    return inches >= 24 ? `${Math.floor(inches / 12)}′ ${Math.round(inches % 12)}″` : `${Math.round(inches)}″`;
+    const inches = Math.round(cm / 2.54); // round first, so 35.98″ shows as 3′ 0″, never 2′ 12″
+    return inches >= 24 ? `${Math.floor(inches / 12)}′ ${inches % 12}″` : `${inches}″`;
   }
   return `${Math.round(cm)} cm`;
 }
@@ -90,5 +90,5 @@ export function money(usd, s = getSettings()) {
   return c.symbol + Math.round(usd * rate).toLocaleString('en-US');
 }
 
-applyTheme();
+if (typeof document !== "undefined") applyTheme();
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme()); } catch { /* old browsers */ }

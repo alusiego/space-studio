@@ -193,3 +193,12 @@ test('autoFix stops and never loops forever', () => {
   assert.ok(n >= 1 && n <= 30);
   assert.equal(kinds(d, 'gap').length, 0);
 });
+
+test('feet and inches never show 12″', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { len } = await import('../public/settings.js');
+  const S = { units: 'in' };
+  assert.equal(len(91.4, S), '3′ 0″');
+  assert.equal(len(60.9, S), '2′ 0″');
+  assert.equal(len(30, S), '12″');
+});

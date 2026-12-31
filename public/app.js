@@ -55,10 +55,11 @@ $('workspace').addEventListener('change', async e => {
 $('logout').onclick = async () => { await api('POST', '/api/auth/logout').catch(() => {}); location.replace('./'); };
 
 function showView() {
-  const team = location.hash === '#team';
-  $('view-projects').hidden = team; $('view-team').hidden = !team;
-  document.querySelectorAll('[data-view]').forEach(a => a.toggleAttribute('aria-current', a.dataset.view === (team ? 'team' : 'projects')));
-  if (team) loadTeam();
+  const view = { '#team': 'team', '#products': 'products' }[location.hash] || 'projects';
+  $('view-projects').hidden = view !== 'projects'; $('view-team').hidden = view !== 'team'; $('view-products').hidden = view !== 'products';
+  document.querySelectorAll('[data-view]').forEach(a => a.toggleAttribute('aria-current', a.dataset.view === view));
+  if (view === 'team') loadTeam();
+  if (view === 'products') import('./products-page.js').then(m => m.showProducts(me, toast));
 }
 addEventListener('hashchange', showView);
 

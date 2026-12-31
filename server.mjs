@@ -3,12 +3,14 @@
 // only someone with its edit key (kept in their browser) can change it.
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { invalid } from './public/design.js';
+import { invalid, cleanDesign } from './public/design.js';
 import { openDb } from './lib/db.mjs';
 import { createAccounts, HttpError, SESSION_DAYS } from './lib/accounts.mjs';
+import { createCatalog, MAX_PDF_BYTES } from './lib/catalog.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -96,6 +98,23 @@ function readBody(req) {
   });
 }
 
+/** Read a raw upload (a PDF), refusing anything over `max` bytes as early as possible. */
+function readRaw(req, max) {
+  return new Promise((ok, fail) => {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > max) { req.resume(); return fail(Object.assign(new Error('PDFs can be up to 10 MB.'), { status: 413 })); }
+    let size = 0, tooBig = false; const parts = [];
+    req.on('data', c => {
+      if (tooBig) return;
+      size += c.length;
+      if (size > max) { tooBig = true; parts.length = 0; fail(Object.assign(new Error('PDFs can be up to 10 MB.'), { status: 413 })); }
+      else parts.push(c);
+    });
+    req.on('end', () => { if (!tooBig) ok(Buffer.concat(parts)); });
+    req.on('error', fail);
+  });
+}
+
 const COOKIE = 'mnss_session';
 function readCookie(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
@@ -122,6 +141,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
   const allowAuth = limiter(authPerMinute);
   const db = openDb(dbFile || join(dataDir, 'app.db'));
   const accounts = createAccounts(db);
+  const catalog = createCatalog(db, join(dataDir, 'files'));
   const purge = setInterval(() => accounts.purgeExpired(), 3_600_000);
   purge.unref();
 
@@ -130,10 +150,33 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     // Check where the request came from before reading anything else.
     if (method !== 'GET' && !sameSite(req)) return send(res, 403, { error: 'This request did not come from our site.' });
     const me = accounts.session(readCookie(req, COOKIE));
+    let m;
+
+    // PDF upload: raw bytes, not JSON, so it is handled before the JSON body is read.
+    if ((m = path.match(/^\/api\/catalog\/([\w-]{1,32})\/files$/)) && method === 'POST') {
+      if (!me) throw new HttpError(401, 'Please log in.');
+      if (!allowWrite(ip)) return send(res, 429, { error: 'Too many uploads. Wait a minute.' });
+      if (!/^application\/pdf\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'Only PDF files can be uploaded.' });
+      const data = await readRaw(req, MAX_PDF_BYTES);
+      let name = 'document.pdf';
+      try { name = decodeURIComponent(String(req.headers['x-file-name'] || '')).slice(0, 300) || name; } catch { /* keep default */ }
+      return send(res, 201, catalog.addFile(me, m[1], name, data, ip));
+    }
+    if ((m = path.match(/^\/api\/files\/([\w-]{1,32})$/)) && method === 'GET') {
+      const f = catalog.fileFor(me, m[1]);
+      const ascii = f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+      res.writeHead(200, headers({
+        'Content-Type': 'application/pdf', 'Content-Length': String(f.size), 'Cache-Control': 'private, no-store',
+        'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        'Content-Security-Policy': "sandbox; default-src 'none'",
+      }));
+      createReadStream(f.path).on('error', () => res.destroy()).pipe(res);
+      return true;
+    }
+
     const body = method === 'GET' || method === 'DELETE' ? null : await readBody(req);
     const need = () => { if (!me) throw new HttpError(401, 'Please log in.'); return me; };
     const setSession = token => ({ 'Set-Cookie': sessionCookie(token, SESSION_DAYS * 86400) });
-    let m;
 
     if (path === '/api/auth/signup' && method === 'POST') {
       if (!allowAuth(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' }, undefined, { 'Retry-After': '60' });
@@ -177,6 +220,24 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
       accounts.adminUserAction(need(), m[1], m[2], ip); return send(res, 200, { ok: true });
     }
 
+    if (path === '/api/catalog' && method === 'GET') {
+      const room = new URL(req.url, 'http://local').searchParams.get('room');
+      return send(res, 200, { products: catalog.list(me, { room: /^[a-z]{1,20}$/.test(room || '') ? room : null }) });
+    }
+    if (path === '/api/catalog' && method === 'POST') {
+      if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+      return send(res, 201, catalog.create(me, body || {}, ip));
+    }
+    if ((m = path.match(/^\/api\/catalog\/([\w-]{1,32})$/))) {
+      if (method === 'GET') return send(res, 200, catalog.get(me, m[1]));
+      if (method === 'PUT') {
+        if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+        return send(res, 200, catalog.update(me, m[1], body || {}, ip));
+      }
+      if (method === 'DELETE') { catalog.remove(me, m[1], ip); return send(res, 200, { ok: true }); }
+    }
+    if ((m = path.match(/^\/api\/files\/([\w-]{1,32})$/)) && method === 'DELETE') { catalog.removeFile(me, m[1], ip); return send(res, 200, { ok: true }); }
+
     if (path === '/api/projects' && method === 'GET') return send(res, 200, { projects: accounts.listProjects(need()) });
     if (path === '/api/projects' && method === 'POST') {
       if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
@@ -207,14 +268,14 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     await writeFile(tmp, JSON.stringify(record));
     await rename(tmp, file);
   }
-  const clean = d => ({ version: 1, name: d.name.trim() || 'Untitled design', roomType: d.roomType, room: { w: d.room.w, d: d.room.d, h: d.room.h }, wallColor: d.wallColor || null, floor: typeof d.floor === 'string' ? d.floor.slice(0, 20) : null, items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}) })) });
+  const clean = cleanDesign;
 
   async function api(req, res, path) {
     await ready;
     const ip = clientIp(req);
     if (path === '/api/health') return send(res, 200, { ok: true });
     if (!allowApi(ip)) return send(res, 429, { error: 'Too many requests. Wait a minute.' }, undefined, { 'Retry-After': '60' });
-    if (/^\/api\/(auth|team|invites|projects|company|admin)(\/|$)/.test(path)) {
+    if (/^\/api\/(auth|team|invites|projects|company|admin|catalog|files)(\/|$)/.test(path)) {
       try {
         const handled = await accountApi(req, res, path, ip);
         if (handled !== null) return handled;

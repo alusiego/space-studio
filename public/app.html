@@ -13,6 +13,7 @@
   <nav aria-label="Main">
     <a class="btn ghost" href="#projects" data-view="projects">Projects</a>
     <a class="btn ghost" href="#team" data-view="team">Team</a>
+    <a class="btn ghost" href="#products" data-view="products">Products</a>
     <a class="btn ghost" href="./catalog">Catalog</a>
     <a class="btn ghost" href="./settings" aria-label="Settings" title="Settings">⚙</a>
     <label class="sr-only" for="workspace">Workspace</label>
@@ -71,7 +72,33 @@
     </div>
     <div class="card"><h2>Members</h2><div id="members"></div></div>
   </section>
+
+  <section id="view-products" hidden>
+    <div class="dash-row">
+      <h1 class="dash-title">Products</h1>
+      <button class="btn primary" id="prod-add" hidden>+ Add a product</button>
+    </div>
+    <p class="muted" id="prod-intro">Your company's own products: cabinets, appliances and furniture you sell or fit. They appear in the planner for everyone in your team, with your sizes, finishes and prices.</p>
+    <div class="cat-more"><label class="sr-only" for="prod-search">Search products</label><input id="prod-search" type="search" placeholder="Search your products"><span class="muted small" id="prod-count"></span></div>
+    <div class="card" style="padding-top:8px"><div id="prod-list"></div></div>
+  </section>
 </main>
+
+<dialog class="jay product-form" id="prod-dialog" aria-labelledby="prod-title">
+  <form id="prod-form" class="pform" novalidate>
+    <div class="jay-head"><div><h2 id="prod-title">Add a product</h2><p>Fields marked * are required. Everything else helps designers and customers.</p></div></div>
+    <div class="jay-body">
+      <div id="prod-fields"></div>
+      <fieldset id="prod-files" hidden><legend>PDF documents</legend>
+        <div class="files-list" id="prod-file-list"></div>
+        <label class="btn small">Upload a PDF<input type="file" id="prod-file" accept="application/pdf,.pdf" hidden></label>
+        <span class="muted small">Spec sheets, brochures, fitting guides. Up to 10 MB each, 10 per product.</span>
+      </fieldset>
+      <p class="form-error" id="prod-error" role="alert"></p>
+    </div>
+    <div class="jay-actions" style="padding:0 18px 18px"><button class="btn danger" type="button" id="prod-delete" hidden>Delete</button><span style="flex:1"></span><button class="btn" type="button" id="prod-cancel">Close</button><button class="btn primary" id="prod-save">Save product</button></div>
+  </form>
+</dialog>
 
 <dialog class="jay wizard" id="wizard">
   <form method="dialog" id="wizard-form">

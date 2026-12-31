@@ -22,11 +22,23 @@
     <div class="cat-filters" id="filters" role="group" aria-label="Filter by room"></div>
     <button class="chip" id="brands-only" aria-pressed="false">Real brands only</button>
     <label class="sr-only" for="q">Search the catalog</label>
-    <input class="cat-search" id="q" type="search" placeholder="Search: fridge, crib, Samsung…">
+    <input class="cat-search" id="q" type="search" placeholder="Search: fridge, oak, Samsung…">
+  </div>
+  <div class="cat-more" role="group" aria-label="More filters">
+    <label class="sr-only" for="cat-filter">Category</label><select id="cat-filter"></select>
+    <label class="sr-only" for="brand-filter">Brand</label><select id="brand-filter"></select>
+    <label class="sr-only" for="avail-filter">Availability</label><select id="avail-filter"></select>
+    <label class="max-price">Max price $<input id="max-price" type="number" min="0" step="50" inputmode="numeric" placeholder="any"></label>
+    <span class="muted small" id="count" aria-live="polite"></span>
   </div>
   <div class="cat-grid" id="grid"></div>
-  <p class="cat-note">Branded sizes come from each maker's published specs (follow "Maker's page" to check). Pictures are our own drawings at the real size. Prices change, so branded items link to the maker instead of showing a price. Guide prices for unbranded items are in USD.</p>
+  <p class="cat-note">Branded sizes come from each maker's published specs (open a product and follow "Maker's page" to check). Pictures are our own drawings at the real size. Prices change, so branded items link to the maker instead of showing a price. Guide prices are in USD. Companies can add their own products from the dashboard.</p>
 </main>
+<dialog class="jay product-dialog" id="product-dialog" aria-labelledby="pd-title">
+  <div class="jay-head"><div><h2 id="pd-title"></h2><p id="pd-sub"></p></div></div>
+  <div class="pd-wrap"><div class="pd-art" id="pd-art"></div><div class="pd-body" id="pd-body"></div></div>
+  <div class="jay-actions" style="padding:0 18px 18px"><button class="btn" type="button" id="pd-close">Close</button><a class="btn primary" id="pd-add" href="./planner">Add to a design</a></div>
+</dialog>
 <script type="module" src="./catalog-page.js"></script>
 </body>
 </html>

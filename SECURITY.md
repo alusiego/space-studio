@@ -50,6 +50,23 @@ strange rotations, prototype pollution, floods of 100,000 operations, the 300-it
 loops that never settle, extra fields trying to change an item's size, and markup in names. None of them can
 crash the checker, freeze the browser, break the plan or inject code.
 
+### Product catalog and PDF upload attack tests (`test/catalog-security.test.mjs`, 24 tests)
+
+| Attack | Defence |
+|--------|---------|
+| Reading, changing or deleting another company's products or PDFs | Every query is limited to the visitor's company; others get "not found" |
+| Sales members or visitors adding products or uploading | Only owners and designers; uploads need a login |
+| Forged requests from other sites, uploads included | Same `X-MNSS` + Origin check as everything else |
+| Publishing to every customer without permission | Only platform admins in admin mode; logged in the activity log |
+| A web page, script or program named `.pdf` | The bytes must really start like a PDF; anything else is refused |
+| A file that is both a PDF and a web page | Downloads only as an attachment, with `nosniff` and a sandbox policy, so it can never run in our site |
+| Uploads over 10 MB, announced or streamed | Cut off at 10 MB |
+| File names with folders (`../`), line breaks or hidden characters | Names are cleaned; files are stored under random ids, never the given name |
+| Filling the server | 10 files per product, 300 per workspace, 2,000 products per workspace |
+| `javascript:`, `data:`, `http:`, local or password links | Only plain `https://` links to public websites |
+| Scripts in names, unknown shapes/rooms, silly numbers, giant lists, prototype pollution | One shared rule set (`public/product.js`) checks every field on the server and in the browser |
+| Designs carrying fake product copies | Product copies inside designs are re-checked with the same rules on every save and load |
+
 ## Social engineering (tricking people instead of computers)
 
 Code can't stop every trick, so these are our rules:

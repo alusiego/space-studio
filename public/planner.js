@@ -6,6 +6,7 @@ import * as store from './storage.js';
 import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './settings.js';
 import { generate, EXAMPLES } from './jay.js';
 import { snapItem, applyFix, autoFix } from './fit.js';
+import { toItem } from './product.js';
 import { api, whoAmI } from './api.js';
 
 const S = getSettings();
@@ -114,16 +115,30 @@ function renderAll({ quick = false } = {}) {
   document.title = `${design.name} · My Next Space Studio`;
 }
 
+// Products from the server (your company's own and the platform catalog), for the room being designed.
+let customProducts = [];
+async function loadCustomProducts() {
+  try {
+    const { products } = await api('GET', `/api/catalog?room=${encodeURIComponent(design.roomType)}`);
+    customProducts = products.filter(p => p.product.identity.roomType === design.roomType);
+  } catch { customProducts = []; }
+  renderCatalog();
+}
+const customItem = p => toItem(p.ref, p.product);
+
 function renderCatalog() {
   const q = $('search').value.trim().toLowerCase();
   const items = itemsFor(design.roomType).filter(i => !q || i.name.toLowerCase().includes(q));
+  const mine = customProducts.filter(p => p.scope === 'company').map(customItem).filter(i => !q || i.name.toLowerCase().includes(q));
+  const shared = customProducts.filter(p => p.scope === 'platform').map(customItem).filter(i => !q || i.name.toLowerCase().includes(q));
   const group = (title, list) => list.length ? `<h3>${title}</h3>` + list.map(i => `
     <button type="button" data-ref="${esc(i.ref)}">
       <span class="swatch" style="background:${esc(i.color)}"></span>
       <span><span class="nm">${esc(i.name)}</span><br><span class="sz">${size3(i.w, i.d, i.h, S)}</span></span>
       <span class="pr">${i.price ? money(i.price) : i.brand ? esc(i.brand) : ''}</span>
     </button>`).join('') : '';
-  $('catalog').innerHTML = group(ROOMS[design.roomType].label, items.filter(i => !i.structure)) + group('Doors and windows', items.filter(i => i.structure))
+  $('catalog').innerHTML = group('Your catalog', mine) + group('My Next Space catalog', shared)
+    + group(ROOMS[design.roomType].label, items.filter(i => !i.structure)) + group('Doors and windows', items.filter(i => i.structure))
     || '<p class="muted">Nothing matches that search.</p>';
 }
 
@@ -201,6 +216,8 @@ function renderEstimate() {
 // ---------- Actions ----------
 function addFromCatalog(ref) {
   const before = snapshot();
+  const custom = customProducts.find(p => p.ref === ref);
+  if (custom) design.products = { ...(design.products || {}), [ref]: custom.product }; // the design keeps its own copy
   const it = addItem(design, ref);
   selected = it.uid;
   commit(before);
@@ -497,7 +514,9 @@ async function start() {
   renderAll();
   const mode = S.defaultView;
   if (mode !== 'split') document.querySelector(`.view-tabs button[data-mode="${mode}"]`)?.click();
-  if (params.get('add') && itemsFor(design.roomType).some(i => i.ref === params.get('add'))) { addFromCatalog(params.get('add')); history.replaceState(null, '', location.pathname + (designId ? `?id=${designId}` : `?room=${design.roomType}`)); }
+  await loadCustomProducts();
+  const add = params.get('add');
+  if (add && (itemsFor(design.roomType).some(i => i.ref === add) || customProducts.some(p => p.ref === add))) { addFromCatalog(add); history.replaceState(null, '', location.pathname + (designId ? `?id=${designId}` : `?room=${design.roomType}`)); }
   if (params.get('jay')) { openJay(params.get('jay').slice(0, 500)); askJay(params.get('jay').slice(0, 500)); history.replaceState(null, '', location.pathname + `?room=${design.roomType}`); }
 }
 start();

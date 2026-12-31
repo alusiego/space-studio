@@ -5,6 +5,7 @@
 // At rot 0 the item's back is against the back wall and its front faces +y.
 import { ROOMS, findItem } from './catalog.js';
 import { fitChecks } from './fit.js';
+import { toItem, cleanDesignProducts, CUSTOM_REF, ProductError } from './product.js';
 
 export const ROTATIONS = [0, 90, 180, 270];
 const FRONT = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
@@ -28,8 +29,20 @@ export function newDesign(roomType = 'kitchen') {
   };
 }
 
+// Custom products live inside the design (design.products), keyed by a ref like "c:abc123xyz".
+const itemCache = new WeakMap();
+export function lookup(design, ref) {
+  const map = design.products;
+  if (map && typeof ref === 'string' && CUSTOM_REF.test(ref) && Object.prototype.hasOwnProperty.call(map, ref)) {
+    const p = map[ref];
+    if (!p || typeof p !== 'object') return null;
+    if (!itemCache.has(p)) itemCache.set(p, toItem(ref, p));
+    return itemCache.get(p);
+  }
+  return findItem(design.roomType, ref);
+}
 export function spec(design, item) {
-  return findItem(design.roomType, item.ref);
+  return lookup(design, item.ref);
 }
 
 /** Footprint rectangle {x1,y1,x2,y2} of a placed item. */
@@ -80,7 +93,7 @@ export function place(design, item, x, y, keepWall = false) {
 function clamp(v, lo, hi) { return hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)); }
 
 export function addItem(design, ref, at) {
-  const s = findItem(design.roomType, ref);
+  const s = lookup(design, ref);
   if (!s) throw new Error(`Unknown item ${ref}`);
   const item = { uid: uid(), ref, x: 0, y: 0, rot: 0 };
   const start = at || freeSpot(design, s);
@@ -292,12 +305,36 @@ export function invalid(design) {
   if (!r || ![r.w, r.d, r.h].every(v => Number.isFinite(v) && v >= 100 && v <= 2000)) return 'Room sizes must be between 100 and 2000 cm.';
   if (typeof design.name !== 'string' || design.name.length > 80) return 'Name must be text up to 80 characters.';
   if (!Array.isArray(design.items) || design.items.length > 300) return 'Too many items (300 max).';
+  if (design.products != null) {
+    try { cleanDesignProducts(design.products); } catch (e) { if (e instanceof ProductError) return e.message; throw e; }
+  }
   for (const it of design.items) {
     if (!it || typeof it.uid !== 'string' || it.uid.length > 40) return 'Each item needs an id.';
-    if (!findItem(design.roomType, it.ref)) return `Unknown item "${String(it.ref).slice(0, 40)}".`;
+    if (!lookup(design, it.ref)) return `Unknown item "${String(it.ref).slice(0, 40)}".`;
     if (![it.x, it.y].every(Number.isFinite) || !ROTATIONS.includes(it.rot)) return 'Item position or rotation is wrong.';
     if (it.color != null && !/^#[0-9a-f]{6}$/i.test(it.color)) return 'Item colours must look like #aabbcc.';
   }
   if (design.wallColor != null && !/^#[0-9a-f]{6}$/i.test(design.wallColor)) return 'Wall colour must look like #aabbcc.';
   return null;
 }
+
+/**
+ * A clean copy of a design that already passed invalid(): only known fields are kept,
+ * and custom products are re-checked and stripped of anything unexpected. Used by the server on every save.
+ */
+export function cleanDesign(d) {
+  const products = cleanDesignProducts(d.products);
+  const used = new Set(d.items.map(i => i.ref));
+  const keep = products && Object.fromEntries(Object.entries(products).filter(([k]) => used.has(k)));
+  return {
+    version: 1,
+    name: d.name.trim() || 'Untitled design',
+    roomType: d.roomType,
+    room: { w: d.room.w, d: d.room.d, h: d.room.h },
+    wallColor: d.wallColor || null,
+    floor: typeof d.floor === 'string' ? d.floor.slice(0, 20) : null,
+    items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}) })),
+    ...(keep && Object.keys(keep).length ? { products: keep } : {}),
+  };
+}
+
