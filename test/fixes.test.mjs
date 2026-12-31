@@ -162,3 +162,9 @@ test('F20. Options for wall items keep them on their wall', () => {
     if (op.op === 'move' && it?.rot != null) assert.equal(op.rot, it.rot);
   }
 });
+
+test('A swap is always for the same kind of thing at about the same height', () => {
+  const d = newDesign('nursery'); d.items = []; d.room = { w: 300, d: 300, h: 250 };
+  addItem(d, 'wardrobe', { x: 300, y: 100 }); addItem(d, 'toy-box', { x: 300, y: 160 });
+  for (const p of problems(d)) for (const o of fixOptions(d, p)) assert.doesNotMatch(o.label, /wardrobe for a smaller toy/);
+});

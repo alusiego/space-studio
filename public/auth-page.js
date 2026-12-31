@@ -38,6 +38,7 @@ if (page === 'login' || page === 'signup') {
 if (page === 'invite') {
   const token = params.get('token') || '';
   (async () => {
+    if (!/^[\w-]{10,200}$/.test(token)) { $('lead').textContent = ''; showError('This invite link is missing its code or was cut short. Ask for a new link.'); return; }
     let info;
     try { info = await api('POST', '/api/invites/info', { token }); }
     catch (err) { $('lead').textContent = ''; showError(err.message); return; }

@@ -61,7 +61,9 @@ export function fixOptions(design, problem, fmt = n => `${Math.round(n)} cm`, in
     // 2. A narrower size of the same kind of cabinet, kept against either end of where it is now.
     if (s.wall && !s.role && !s.structure && (['cabinet', 'drawers'].includes(s.shape) || s.blind)) {
       const layer = (s.lift || 0) >= 100 ? 'upper' : 'base';
-      const smaller = fillers(design.roomType, layer).filter(k => k.w < s.w && (k.shape === s.shape || s.shape === 'cabinet' || s.blind));
+      const smaller = fillers(design.roomType, layer)
+        // Same kind of thing, about the same height: a smaller wardrobe is never 'a toy box'.
+        .filter(k => k.w < s.w && Math.abs((k.h || 0) - (s.h || 0)) <= 20 && (k.shape === s.shape || ['cabinet', 'drawers'].includes(k.shape) && ['cabinet', 'drawers'].includes(s.shape)));
       outer: for (const k of smaller) {
         for (const keep of [-1, 1]) {
           const shift = keep * (s.w - k.w) / 2;

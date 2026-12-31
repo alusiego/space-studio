@@ -125,6 +125,7 @@ export function electricalPlan(design) {
   }
 
   // ---------- Living spaces (nursery, office, and any other room) ----------
+  const REACH = 183; // 6 ft
   if (!kitchen && !bath) {
     const id = add({ id: 'R1', name: 'Room sockets', volts: 120, amps: 15, gfci: false, afci: true, dedicated: false, note: 'All sockets tamper-resistant (required in homes).' });
     const doors = items.filter(p => p.it.ref === 'door');
@@ -139,11 +140,24 @@ export function electricalPlan(design) {
         const len = a2 - a1, count = Math.max(1, Math.ceil(len / 366)); // ≤ 6 ft from any point
         // Never behind a crib: slide the socket past the crib's end.
         const cribs = items.filter(p => p.s.role === 'crib').map(p => { const f = footprint(d, p.it); return rot === 0 || rot === 180 ? [f.x1, f.x2, rot === 0 ? f.y1 : d.room.d - f.y2] : [f.y1, f.y2, rot === 90 ? f.x1 : d.room.w - f.x2]; }).filter(c => c[2] < 15);
-        for (let i = 0; i < count; i++) {
-          let at = a1 + len * (i + .5) / count;
-          for (const [c1, c2] of cribs) if (at > c1 - 15 && at < c2 + 15) at = c2 + 25 <= a2 ? c2 + 20 : Math.max(a1 + 5, c1 - 20);
-          point({ kind: 'socket', ...onWall(d, rot, at), wall: rot, height: 30, label: 'Wall socket (tamper-resistant)', circuit: id });
+        const ok = at => at >= a1 + 5 && at <= a2 - 5 && !cribs.some(([c1, c2]) => at > c1 - 15 && at < c2 + 15);
+        // The allowed spot nearest to where we'd like a socket, within reach of the point that needs it.
+        const nearest = (want, lo, hi) => { for (let k = 0; k <= 400; k += 5) for (const at of [want - k, want + k]) if (at >= lo && at <= hi && ok(at)) return at; return null; };
+        const at = [];
+        for (let i = 0; i < count; i++) { const x = nearest(a1 + len * (i + .5) / count, a1, a2); if (x !== null) at.push(x); }
+        // Moving sockets away from the crib can leave a stretch of wall too far from any socket: fill those gaps.
+        for (let guard = 0; guard < 12; guard++) {
+          at.sort((p, q) => p - q);
+          let need = null;
+          if (!at.length || at[0] - a1 > REACH) need = [a1, a1 + REACH];
+          else if (a2 - at.at(-1) > REACH) need = [a2 - REACH, a2];
+          else for (let i = 1; i < at.length; i++) if (at[i] - at[i - 1] > 2 * REACH) { need = [at[i] - REACH, at[i - 1] + REACH]; break; }
+          if (!need) break;
+          const mid = (need[0] + need[1]) / 2, x = nearest(mid, Math.min(...need), Math.max(...need));
+          if (x === null) break;
+          at.push(x);
         }
+        for (const x of at) point({ kind: 'socket', ...onWall(d, rot, x), wall: rot, height: 30, label: 'Wall socket (tamper-resistant)', circuit: id });
       }
     }
     for (const { it } of roleOf('desk')) {

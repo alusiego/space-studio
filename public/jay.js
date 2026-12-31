@@ -134,11 +134,21 @@ function sizeFor(brief) {
  * Try a piece at each spot in turn and keep the first one where it causes no problem and blocks nothing
  * (no access tip involving it). If none works, leave it out and say so.
  */
+/** Free-standing seats turn to face the middle of the room (towards the crib, the desk, the people). */
+const FACE = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
+function faceRoom(d, it) {
+  const s = findItem(d.roomType, it.ref) || d.products?.[it.ref];
+  if (!s || s.wall || !['armchair', 'sofa'].includes(s.shape)) return;
+  const cx = d.room.w / 2 - it.x, cy = d.room.d / 2 - it.y;
+  const best = [0, 90, 180, 270].sort((a, b) => (FACE[b][0] * cx + FACE[b][1] * cy) - (FACE[a][0] * cx + FACE[a][1] * cy))[0];
+  if (best !== it.rot) { it.rot = best; place(d, it, it.x, it.y); }
+}
 function placeOk(d, ref, spots, color, why) {
   const s = findItem(d.roomType, ref);
-  const bad = it => checks(d).some(c => c.items.includes(it.uid) && (c.level === 'problem' || c.kind === 'access' || c.kind === 'doors'));
+  const bad = it => checks(d).some(c => c.items.includes(it.uid) && (c.level === 'problem' || c.kind === 'access' || c.kind === 'doors' || c.kind === 'facing'));
   for (const spot of spots) {
     const it = addItem(d, ref, spot);
+    faceRoom(d, it);
     if (color && ['cabinet', 'drawers', 'vanity'].includes(s.shape)) { it.color = color; if (d.cabinetFinish) it.finish = d.cabinetFinish; }
     if (!bad(it)) return it;
     d.items.pop();
@@ -153,6 +163,19 @@ function addDoor(d) {
   const { w: W, d: D } = d.room;
   const spots = [...along(W).reverse().map(x => ({ x, y: D })), ...along(D).reverse().map(y => ({ x: W, y })), ...along(D).reverse().map(y => ({ x: 0, y }))];
   return placeOk(d, 'door', spots, null, "There's no wall where a normal door can swing open without hitting the kitchen, so I left the door off the plan. Use a sliding or pocket door here.");
+}
+
+/** If the room door's swing hits something, move the door to a wall spot where it swings free. */
+function rehomeDoor(d) {
+  const door = d.items.find(i => i.ref === 'door');
+  if (!door || !checks(d).some(c => c.level === 'problem' && c.items.includes(door.uid))) return;
+  const { w: W, d: D } = d.room, home = { x: door.x, y: door.y, rot: door.rot };
+  const spots = [...along(W).map(x => ({ x, y: D })), ...along(D).map(y => ({ x: W, y })), ...along(D).map(y => ({ x: 0, y })), ...along(W).map(x => ({ x, y: 0 }))];
+  for (const sp of spots) {
+    place(d, door, sp.x, sp.y);
+    if (!checks(d).some(c => (c.level === 'problem' || c.kind === 'doors') && c.items.includes(door.uid))) return;
+  }
+  door.rot = home.rot; place(d, door, home.x, home.y, true);
 }
 
 /** Turn up to n plain 60 cm wall cabinets on the back wall into lit glass-front ones (styles that suit display). */
@@ -280,7 +303,8 @@ const LAYOUTS = {
     // with nothing hanging above it. The changing table and dresser start past the crib.
     addItem(d, 'crib', { x: 40, y: 70 });
     const crib = d.items.at(-1); crib.rot = 90; place(d, crib, 36, 70);
-    run(d, 0, ['changing', 'dresser'], 80, color);
+    run(d, 0, ['changing', 'dresser'], W >= 215 ? 125 : 80, color); // past the crib's side where there's room, so you can reach in
+    rehomeDoor(d); // in a very small room the door's swing can reach the crib: move the door first
     // Window: over nothing taller than its sill, and at least 60 cm from the crib (blind cords, draughts).
     if (b.wants.window) placeOk(d, 'window', [...along(W).reverse().map(x => ({ x, y: 0 })), ...along(D).map(y => ({ x: W, y })), ...along(W).reverse().map(x => ({ x, y: D }))], null, 'There was no safe wall for a window away from the crib, so I left it out.');
     if (b.wants.wardrobe) placeOk(d, 'wardrobe', along(D).map(y => ({ x: W, y })), color);
@@ -378,11 +402,11 @@ function polish(d) {
     let best = score(), home = { x: it.x, y: it.y };
     if (!checks(d).some(c => c.level !== 'good' && c.items.includes(it.uid))) continue;
     for (let y = 25; y <= D - 25; y += 15) for (let x = 25; x <= W - 25; x += 15) {
-      place(d, it, x, y);
+      place(d, it, x, y); faceRoom(d, it);
       const sc = score();
       if (sc < best) { best = sc; home = { x: it.x, y: it.y }; }
     }
-    place(d, it, home.x, home.y);
+    place(d, it, home.x, home.y); faceRoom(d, it);
   }
 }
 
@@ -412,6 +436,18 @@ export function generate(textOrBrief) {
   }
   autoFix(d); // close small gaps, line up wall cabinets, set corner spacing
   polish(d);
+  rehomeDoor(d);
+  // Last resort: anything still in a real problem is taken out and mentioned, so JAY never hands over a broken plan.
+  for (let guard = 0; guard < 6; guard++) {
+    const p = checks(d).find(c => c.level === 'problem');
+    if (!p) break;
+    const victim = p.items.map(u => d.items.find(i => i.uid === u)).filter(Boolean)
+      .filter(i => !findItem(d.roomType, i.ref)?.structure && !findItem(d.roomType, i.ref)?.role)
+      .sort((a, b) => (findItem(d.roomType, a.ref)?.price || 0) - (findItem(d.roomType, b.ref)?.price || 0))[0];
+    if (!victim) break;
+    d.items.splice(d.items.indexOf(victim), 1);
+    d.notes.push(`I left out the ${findItem(d.roomType, victim.ref).name.toLowerCase()}: the room is too tight for it to fit safely.`);
+  }
   const notes = d.notes; delete d.notes;
   const est = estimate(d);
   const issues = checks(d).filter(c => c.level !== 'good');

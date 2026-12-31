@@ -72,6 +72,9 @@ const round = v => Math.round(v * 10) / 10;
 export function place(design, item, x, y, keepWall = false) {
   const s = spec(design, item);
   if (!s) return item;
+  // A broken number (from a bad drag, a typo or a bad fix) never moves anything: keep where it was.
+  if (!Number.isFinite(x)) x = Number.isFinite(item.x) ? item.x : design.room.w / 2;
+  if (!Number.isFinite(y)) y = Number.isFinite(item.y) ? item.y : design.room.d / 2;
   const { w: W, d: D } = design.room;
   if (s.wall) {
     const dist = { 0: y, 180: D - y, 90: x, 270: W - x };

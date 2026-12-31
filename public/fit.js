@@ -7,7 +7,7 @@
 //   span    [start, end] of an item along its wall
 //   layer   'base' = things standing on the floor below worktop height; 'upper' = wall cabinets, shelves.
 //           Tall units (pantry, fridge) are in both layers.
-import { spec, footprint, place, addItem, frontZone } from './design.js';
+import { spec, footprint, place, addItem, frontZone, checks } from './design.js';
 import { itemsFor } from './catalog.js';
 import { heaterClearance } from './electrical.js';
 
@@ -245,7 +245,7 @@ export function applyFix(design, fix) {
       if (!it) continue;
       if (op.op === 'remove') { design.items = design.items.filter(i => i !== it); changed = true; continue; }
       if (![op.x, op.y].every(Number.isFinite)) continue;
-      if ([0, 90, 180, 270].includes(op.rot) && spec(design, it)?.wall) it.rot = op.rot;
+      if ([0, 90, 180, 270].includes(op.rot)) it.rot = op.rot;
       place(design, it, op.x, op.y, op.keepWall === true || [0, 90, 180, 270].includes(op.rot)); changed = true;
     } else if (op.op === 'swap') {
       // Change an item for another catalog item (same colour and finish), e.g. a narrower cabinet.
@@ -270,13 +270,20 @@ export function applyFix(design, fix) {
 
 /** Keep applying the safe automatic fixes until nothing is left to fix (max 30 rounds). */
 export function autoFix(design, fmt = CM) {
+  // Tidy up only keeps a fix if it doesn't cause a new problem somewhere else (e.g. moving a microwave onto a
+  // worktop that something else is crowding). A fix that would make things worse is skipped.
+  const problemsNow = () => new Set(checks(design, fmt).filter(c => c.level === 'problem').map(c => c.text));
   let count = 0;
-  for (let round = 0; round < 30; round++) {
-    const next = fitChecks(design, fmt).find(c => c.fix?.auto);
+  const skipped = new Set();
+  for (let round = 0; round < 40; round++) {
+    const next = fitChecks(design, fmt).find(c => c.fix?.auto && !skipped.has(c.text));
     if (!next) break;
-    const before = JSON.stringify(design.items);
+    const before = JSON.stringify(design.items), had = problemsNow();
     applyFix(design, next.fix);
-    if (JSON.stringify(design.items) === before) break;
+    const now = JSON.stringify(design.items);
+    if (now === before) { skipped.add(next.text); continue; }
+    const after = problemsNow();
+    if ([...after].some(t => !had.has(t)) || after.size > had.size) { design.items = JSON.parse(before); skipped.add(next.text); continue; }
     count++;
   }
   return count;
@@ -411,13 +418,35 @@ export function fitChecks(design, fmt = CM) {
     zones.push({ it, s, o, zone });
     const { w: W, d: D } = design.room;
     if (zone.x1 < -0.5 || zone.y1 < -0.5 || zone.x2 > W + 0.5 || zone.y2 > D + 0.5) {
-      out.push({ level: 'problem', kind: 'access', text: `The ${lc(s)} faces a wall with no room to open its ${o.what}.`, items: [it.uid] });
+      const turn = o.seat || o.desk || !s.wall ? turnOps(design, it) : null;
+      out.push({
+        level: 'problem', kind: o.seat ? 'facing' : 'access',
+        text: o.seat
+          ? `The ${lc(s)} faces the wall, so nobody can sit in it. Turn it to face the room.`
+          : o.desk ? `The ${lc(s)} faces the wall, so there's no room for a chair. Turn it around.`
+            : `The ${lc(s)} faces a wall with no room to open its ${o.what}.`,
+        items: [it.uid], fix: turn && { label: `Turn the ${lc(s)} around`, ops: turn },
+      });
       continue;
+    }
+    // A comfy seat with its face close to a wall and its back to the room is the wrong way round, even if a person
+    // could squeeze their legs in. (Desk chairs and stools are fine: they face their desk or worktop.)
+    if (o.seat && !s.wall && ['armchair', 'sofa'].includes(s.shape)) {
+      const f = footprint(design, it), [fx, fy] = FRONT_DIR[it.rot] || [0, 1];
+      const ahead = fy === 1 ? D - f.y2 : fy === -1 ? f.y1 : fx === 1 ? W - f.x2 : f.x1;
+      const behind = fy === 1 ? f.y1 : fy === -1 ? D - f.y2 : fx === 1 ? f.x1 : W - f.x2;
+      if (ahead < 90 && behind > ahead + 30) {
+        const turn = turnOps(design, it);
+        out.push({ level: 'tip', kind: 'facing', text: `The ${lc(s)} has its back to the room and faces the wall close up. Turn it to face the room.`, items: [it.uid], fix: turn && { label: `Turn the ${lc(s)} around`, ops: turn } });
+      }
     }
     for (const b of design.items) {
       if (b.uid === it.uid) continue;
       const sb = spec(design, b);
       if (!sb || sb.shape === 'rug' || sb.structure || sb.onTop || (sb.lift || 0) >= 90) continue;
+      // A seat facing its desk, island or worktop is exactly right; so is a chair at a desk.
+      if (o.seat && (['desk', 'island'].includes(sb.shape) || (s.shape === 'stool' && sb.wall && Math.abs(sb.h - 90) < 8))) continue;
+      if (o.desk && ['chair'].includes(sb.shape)) continue;
       if (!rectsTouch(zone, footprint(design, b))) continue;
       const movable = ['stool', 'chair'].includes(sb.shape);
       const fix = movable ? null : clearZoneOps(design, b, zone);
@@ -427,7 +456,9 @@ export function fitChecks(design, fmt = CM) {
           ? `The ${lc(sb)} is in front of the ${lc(s)}. Fine to move it each time, but it's in the way.`
           : o.soft
             ? `The ${lc(sb)} is in front of the ${lc(s)}, so it's hard to reach (leave about ${fmt(o.depth)} clear).`
-            : `The ${lc(s)} can't be used: the ${lc(sb)} is in front of it, so its ${o.what} can't open (it needs about ${fmt(o.depth)} clear in front).`,
+            : o.seat ? `Nobody can sit in the ${lc(s)}: the ${lc(sb)} is right in front of it (leave about ${fmt(o.depth)} for your legs).`
+              : o.desk ? `There's no room for a chair at the ${lc(s)}: the ${lc(sb)} is in front of it (leave about ${fmt(o.depth)}).`
+                : `The ${lc(s)} can't be used: the ${lc(sb)} is in front of it, so its ${o.what} can't open (it needs about ${fmt(o.depth)} clear in front).`,
         items: [it.uid, b.uid], fix: fix && { label: `Move the ${lc(sb)} out of the way`, ops: fix },
       });
     }
@@ -572,6 +603,7 @@ export function fitChecks(design, fmt = CM) {
  * How an item is used from the front: what opens, and how much clear floor it needs.
  * Sizes are typical real-life door and drawer swings.
  */
+const FRONT_DIR = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
 function opening(s, it) {
   if (s.structure || s.onTop || (s.lift || 0) >= 90 || s.shape === 'rug') return null;
   const appliance = true;
@@ -587,6 +619,12 @@ function opening(s, it) {
   if (s.shape === 'shower') return { what: 'door', depth: 60 };
   if (s.shape === 'bookcase') return { what: 'shelves', depth: 45, soft: true };
   if (s.shape === 'bathtub') return { what: 'side', depth: 50, soft: true };
+  // Seats: you need somewhere to put your legs, and the seat has to face the room (or the desk / island it belongs to).
+  if (['armchair', 'sofa'].includes(s.shape)) return { what: 'seat', depth: 60, seat: true };
+  if (['chair', 'stool'].includes(s.shape)) return { what: 'seat', depth: 45, seat: true };
+  if (s.shape === 'toilet') return { what: 'seat', depth: 53, seat: true };
+  if (s.shape === 'desk') return { what: 'chair space', depth: 75, desk: true };
+  if (s.shape === 'crib') return { what: 'side (to lift the baby in and out)', depth: 50, soft: true };
   return null;
 }
 function rectsTouch(a, b) {
@@ -594,6 +632,22 @@ function rectsTouch(a, b) {
 }
 function edgeGap(a, b) {
   return Math.hypot(Math.max(0, b.x1 - a.x2, a.x1 - b.x2), Math.max(0, b.y1 - a.y2, a.y1 - b.y2));
+}
+/** Turn a free-standing item to face the room: try half a turn, then a quarter each way, at the same spot. */
+function turnOps(design, it) {
+  const s = spec(design, it);
+  if (!s || s.wall) return null;
+  const fits = rot => {
+    const f = footprint(design, { ...it, rot }), { w: W, d: D } = design.room;
+    if (f.x1 < -0.5 || f.y1 < -0.5 || f.x2 > W + 0.5 || f.y2 > D + 0.5) return false;
+    const o = opening(s, it), z = o && frontZone(design, { ...it, rot }, o.depth);
+    return !z || (z.x1 >= -0.5 && z.y1 >= -0.5 && z.x2 <= W + 0.5 && z.y2 <= D + 0.5);
+  };
+  const { w: W, d: D } = design.room, cx = W / 2 - it.x, cy = D / 2 - it.y;
+  const rots = [180, 90, 270].map(a => (it.rot + a) % 360)
+    .sort((a, b) => (FRONT_DIR[b][0] * cx + FRONT_DIR[b][1] * cy) - (FRONT_DIR[a][0] * cx + FRONT_DIR[a][1] * cy));
+  for (const rot of rots) if (fits(rot)) return [{ op: 'move', uid: it.uid, x: it.x, y: it.y, rot }];
+  return null;
 }
 /** Ops that slide a wall item along its wall until it is out of a zone (whichever way is shorter), or null. */
 function clearZoneOps(design, b, zone) {
