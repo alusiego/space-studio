@@ -2,6 +2,7 @@ import { ROOMS } from './catalog.js';
 import { LOGO, ROOM_ICONS } from './icons.js';
 import { recentDesigns } from './storage.js';
 import './settings.js';
+import { whoAmI } from './api.js';
 
 document.getElementById('brand').insertAdjacentHTML('afterbegin', LOGO);
 document.getElementById('year').textContent = new Date().getFullYear();
@@ -28,4 +29,8 @@ if (recent.length) {
 document.getElementById('hero-jay').addEventListener('submit', e => {
   const v = document.getElementById('hero-jay-text').value.trim();
   if (v.length < 3) { e.preventDefault(); document.getElementById('hero-jay-text').focus(); }
+});
+
+whoAmI().then(me => {
+  if (me) document.getElementById('account-links').innerHTML = '<a class="btn primary" href="./app">My dashboard</a>';
 });

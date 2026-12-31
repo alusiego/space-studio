@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create your account · My Next Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body class="auth-page">
+<main class="auth-card">
+  <a class="brand" href="./" id="brand"></a>
+  <h1>Create your account</h1><p class="muted">Free to start. Design, save and share with your team.</p>
+    <form id="form" novalidate>
+      <label class="f">Your name<input name="name" autocomplete="name" maxlength="80" required></label>
+      <label class="f">Email<input name="email" type="email" autocomplete="email" required></label>
+      <label class="f">Password<input name="password" type="password" autocomplete="new-password" minlength="10" required><small>At least 10 characters.</small></label>
+      <label class="f">Company name <span class="opt">(optional)</span><input name="company" autocomplete="organization" maxlength="100"><small>Add one to turn on company mode and invite your team.</small></label>
+      <p class="form-error" id="error" role="alert"></p>
+      <button class="btn primary wide" id="submit">Create account</button>
+    </form>
+    <p class="muted small">Already have an account? <a href="./login" id="alt">Log in</a></p>
+</main>
+<script type="module" src="./auth-page.js"></script>
+</body>
+</html>

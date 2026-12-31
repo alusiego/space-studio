@@ -5,6 +5,7 @@ import { LOGO } from './icons.js';
 import * as store from './storage.js';
 import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './settings.js';
 import { generate, EXAMPLES } from './jay.js';
+import { api, whoAmI } from './api.js';
 
 const S = getSettings();
 
@@ -18,6 +19,9 @@ if (S.units === 'in') $('unit-note').textContent = 'All sizes in inches. Change 
 // ---------- State ----------
 const params = new URLSearchParams(location.search);
 let designId = params.get('id');
+const projectId = params.get('project');
+let projectVersion = 0;
+let autosaveTimer = null;
 let design;
 let selected = null;
 let dirty = false;
@@ -33,8 +37,14 @@ function commit(before) {
 }
 function markDirty() {
   dirty = true;
-  if (S.autosave) store.saveDraft(designId || 'new-' + design.roomType, design);
-  $('save-state').textContent = 'Unsaved changes';
+  if (projectId) {
+    $('save-state').textContent = 'Saving soon…';
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => save(), 2500);
+  } else {
+    if (S.autosave) store.saveDraft(designId || 'new-' + design.roomType, design);
+    $('save-state').textContent = 'Unsaved changes';
+  }
   renderAll();
 }
 
@@ -235,7 +245,32 @@ document.querySelector('.view-tabs').addEventListener('click', e => {
 });
 
 // ---------- Saving and sharing ----------
+let saving = null;
+async function saveProject(label) {
+  if (saving) { await saving.catch(() => {}); }
+  const problem = invalid(design);
+  if (problem) { toast(problem); return false; }
+  clearTimeout(autosaveTimer);
+  $('save-state').textContent = 'Saving…';
+  saving = api('PUT', `/api/projects/${encodeURIComponent(projectId)}`, { design, version: projectVersion, label });
+  try {
+    const r = await saving;
+    projectVersion = r.version; dirty = false;
+    $('save-state').textContent = `Saved · ${new Date(r.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    return true;
+  } catch (err) {
+    $('save-state').textContent = 'Not saved';
+    if (err.status === 409) {
+      if (confirm('A teammate saved this project while you were working. Load their version? (Your last changes here will be lost; press Cancel to keep working and copy what you need first.)')) location.reload();
+    } else if (err.status === 401) {
+      toast('You were logged out. Log in again to keep saving.');
+    } else toast(err.message);
+    return false;
+  } finally { saving = null; }
+}
+
 async function save() {
+  if (projectId) return saveProject();
   const problem = invalid(design);
   if (problem) { toast(problem); return false; }
   $('save').disabled = true;
@@ -274,6 +309,16 @@ async function save() {
 $('save').onclick = save;
 
 $('share').onclick = async () => {
+  if (projectId) {
+    // Projects stay private to the team; sharing makes a view-only snapshot link for the customer.
+    try {
+      const r = await api('POST', '/api/designs', design);
+      const url = `${location.origin}${location.pathname}?id=${r.id}`;
+      try { await navigator.clipboard.writeText(url); toast('View-only link copied. It shows the design as it is now.'); }
+      catch { prompt('Copy this view-only link:', url); }
+    } catch (err) { toast(err.message); }
+    return;
+  }
   if ((!designId || dirty) && !(await save())) return;
   const url = `${location.origin}${location.pathname}?id=${designId}`;
   try { await navigator.clipboard.writeText(url); toast('Link copied. Anyone with it can view this design.'); }
@@ -288,7 +333,39 @@ $('picture').onclick = () => {
   a.click();
 };
 
-window.addEventListener('beforeunload', e => { if (dirty && S.warnOnLeave) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => {
+  if (projectId && dirty) { saveProject(); }
+  if (dirty && S.warnOnLeave) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------- Restore points (projects only) ----------
+$('restore').onclick = async () => {
+  try {
+    if (dirty) await saveProject();
+    const { versions } = await api('GET', `/api/projects/${encodeURIComponent(projectId)}/versions`);
+    $('restore-list').innerHTML = versions.map(v => `<li><button class="btn small" data-v="${v.version}" ${v.version === projectVersion ? 'disabled' : ''}>${v.version === projectVersion ? 'Current' : 'Restore'}</button>
+      <span><strong>Version ${v.version}</strong>${v.label ? ` · ${esc(v.label)}` : ''}<br><small class="muted">${new Date(v.saved_at).toLocaleString()} · ${esc(v.saved_by)}</small></span></li>`).join('');
+    $('restore-dialog').showModal();
+  } catch (err) { toast(err.message); }
+};
+$('restore-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  try {
+    const r = await api('POST', `/api/projects/${encodeURIComponent(projectId)}/restore`, { version: Number(b.dataset.v) });
+    const p = await api('GET', `/api/projects/${encodeURIComponent(projectId)}`);
+    past.push(snapshot()); future.length = 0;
+    design = p.design; projectVersion = r.version; dirty = false; selected = null;
+    afterLoad(); renderAll(); view?.resetCamera();
+    $('restore-dialog').close();
+    $('save-state').textContent = `Restored version ${b.dataset.v}`;
+    toast('Restored. Undo brings back what you had.');
+  } catch (err) { toast(err.message); }
+});
+$('mark-point').onclick = async () => {
+  const label = prompt('Name this restore point (for example "Before customer meeting"):', '');
+  if (label === null) return;
+  if (await saveProject(label.trim() || 'Restore point')) { toast('Restore point saved.'); $('restore-dialog').close(); }
+};
 
 // ---------- Lighting ----------
 $('lighting').value = S.lighting;
@@ -315,7 +392,7 @@ $('jay-form').addEventListener('submit', e => {
 function askJay(text) {
   const { design: made, reply } = generate(text);
   const before = snapshot();
-  if (S.jayMode === 'new' && designId) { designId = null; history.replaceState(null, '', `?room=${made.roomType}`); }
+  if (S.jayMode === 'new' && designId && !projectId) { designId = null; history.replaceState(null, '', `?room=${made.roomType}`); }
   design = made;
   selected = null;
   afterLoad();
@@ -342,7 +419,26 @@ function afterLoad() {
 }
 
 async function start() {
-  if (designId) {
+  if (projectId) {
+    try {
+      const p = await api('GET', `/api/projects/${encodeURIComponent(projectId)}`);
+      design = p.design; projectVersion = p.version;
+      $('save-state').textContent = `Saved · ${new Date(p.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      $('restore').hidden = false;
+      $('save').textContent = 'Save now';
+      $('share').textContent = 'Share view';
+      $('brand').href = './app';
+      $('brand').setAttribute('aria-label', 'Back to dashboard');
+      let reply = null;
+      try { reply = sessionStorage.getItem(`mnss:jay-reply:${projectId}`); sessionStorage.removeItem(`mnss:jay-reply:${projectId}`); } catch { /* ignore */ }
+      if (reply) setTimeout(() => { jay.showModal(); $('jay-reply').textContent = reply; $('jay-reply').hidden = false; }, 400);
+    } catch (err) {
+      if (err.status === 401) { location.replace(`./login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
+      document.body.innerHTML = `<main class="section" style="text-align:center;padding-top:15vh"><h2>${esc(err.message)}</h2><p><a class="btn primary" href="./app">Back to dashboard</a></p></main>`;
+      return;
+    }
+  }
+  if (!projectId && designId) {
     try {
       const res = await fetch(`./api/designs/${encodeURIComponent(designId)}`);
       if (!res.ok) throw new Error((await res.json()).error);

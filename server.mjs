@@ -7,6 +7,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { invalid } from './public/design.js';
+import { openDb } from './lib/db.mjs';
+import { createAccounts, HttpError, SESSION_DAYS } from './lib/accounts.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -94,10 +96,91 @@ function readBody(req) {
   });
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data'), writesPerMinute = 30, apiPerMinute = 300 } = {}) {
+const COOKIE = 'mnss_session';
+function readCookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+function sessionCookie(token, maxAge) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${process.env.HTTPS === '1' ? '; Secure' : ''}`;
+}
+/** Changes must come from our own pages: a custom header (other sites can't send it without our permission) and, when sent, our own Origin. */
+function sameSite(req) {
+  if (req.headers['x-mnss'] !== '1') return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+}
+
+export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data'), writesPerMinute = 30, apiPerMinute = 300, authPerMinute = 10, dbFile } = {}) {
   const designsDir = join(dataDir, 'designs');
   const allowWrite = limiter(writesPerMinute);
   const allowApi = limiter(apiPerMinute);
+  const allowAuth = limiter(authPerMinute);
+  const db = openDb(dbFile || join(dataDir, 'app.db'));
+  const accounts = createAccounts(db);
+  const purge = setInterval(() => accounts.purgeExpired(), 3_600_000);
+  purge.unref();
+
+  async function accountApi(req, res, path, ip) {
+    const method = req.method;
+    const me = accounts.session(readCookie(req, COOKIE));
+    const body = method === 'GET' || method === 'DELETE' ? null : await readBody(req);
+    if (method !== 'GET' && !sameSite(req)) return send(res, 403, { error: 'This request did not come from our site.' });
+    const need = () => { if (!me) throw new HttpError(401, 'Please log in.'); return me; };
+    const setSession = token => ({ 'Set-Cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+    let m;
+
+    if (path === '/api/auth/signup' && method === 'POST') {
+      if (!allowAuth(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' }, undefined, { 'Retry-After': '60' });
+      const { token } = accounts.signup(body || {});
+      return send(res, 201, { ok: true }, undefined, setSession(token));
+    }
+    if (path === '/api/auth/login' && method === 'POST') {
+      if (!allowAuth(ip)) return send(res, 429, { error: 'Too many tries. Wait a minute.' }, undefined, { 'Retry-After': '60' });
+      const { token } = accounts.login(body || {});
+      return send(res, 200, { ok: true }, undefined, setSession(token));
+    }
+    if (path === '/api/auth/logout' && method === 'POST') {
+      accounts.logout(me);
+      return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': sessionCookie('', 0) });
+    }
+    if (path === '/api/auth/me' && method === 'GET') return me ? send(res, 200, accounts.me(me)) : send(res, 200, { user: null });
+    if (path === '/api/auth/switch' && method === 'POST') { accounts.switchCompany(need(), body?.companyId); return send(res, 200, { ok: true }); }
+    if (path === '/api/company' && method === 'PUT') { accounts.renameCompany(need(), body?.name); return send(res, 200, { ok: true }); }
+
+    if (path === '/api/team' && method === 'GET') return send(res, 200, accounts.team(need()));
+    if (path === '/api/team/invites' && method === 'POST') {
+      const { token } = accounts.invite(need(), body || {});
+      const proto = process.env.HTTPS === '1' ? 'https' : 'http';
+      return send(res, 201, { link: `${proto}://${req.headers.host}/invite?token=${token}` });
+    }
+    if ((m = path.match(/^\/api\/team\/members\/([\w-]{1,64})$/)) && method === 'DELETE') { accounts.removeMember(need(), m[1]); return send(res, 200, { ok: true }); }
+    if (path === '/api/invites/info' && method === 'POST') return send(res, 200, accounts.inviteInfo(body?.token));
+    if (path === '/api/invites/accept' && method === 'POST') { accounts.acceptInvite(need(), body?.token); return send(res, 200, { ok: true }); }
+
+    if (path === '/api/projects' && method === 'GET') return send(res, 200, { projects: accounts.listProjects(need()) });
+    if (path === '/api/projects' && method === 'POST') {
+      if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+      return send(res, 201, accounts.createProject(need(), body || {}));
+    }
+    if ((m = path.match(/^\/api\/projects\/([\w-]{6,20})(\/[a-z]+)?$/))) {
+      const [, id, sub] = m;
+      if (!sub && method === 'GET') return send(res, 200, accounts.getProject(need(), id));
+      if (!sub && method === 'PUT') {
+        if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
+        return send(res, 200, accounts.saveProject(need(), id, body || {}));
+      }
+      if (!sub && method === 'DELETE') { accounts.deleteProject(need(), id); return send(res, 200, { ok: true }); }
+      if (sub === '/versions' && method === 'GET') return send(res, 200, { versions: accounts.versions(need(), id) });
+      if (sub === '/restore' && method === 'POST') return send(res, 200, accounts.restore(need(), id, body?.version));
+      if (sub === '/duplicate' && method === 'POST') return send(res, 201, accounts.duplicate(need(), id));
+    }
+    return null;
+  }
   const ready = mkdir(designsDir, { recursive: true });
 
   async function load(id) {
@@ -116,6 +199,16 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     const ip = clientIp(req);
     if (path === '/api/health') return send(res, 200, { ok: true });
     if (!allowApi(ip)) return send(res, 429, { error: 'Too many requests. Wait a minute.' }, undefined, { 'Retry-After': '60' });
+    if (/^\/api\/(auth|team|invites|projects|company)(\/|$)/.test(path)) {
+      try {
+        const handled = await accountApi(req, res, path, ip);
+        if (handled !== null) return handled;
+        return send(res, 404, { error: 'Not found.' });
+      } catch (e) {
+        if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });
+        throw e;
+      }
+    }
 
     if (path === '/api/designs' && req.method === 'POST') {
       if (!allowWrite(ip)) return send(res, 429, { error: 'Too many saves. Wait a minute.' });
@@ -171,7 +264,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     }
   }
 
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://local');
     try {
       if (url.pathname.startsWith('/api/')) await api(req, res, url.pathname);
@@ -181,6 +274,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
       if (!e.status) console.error(e);
     }
   });
+  server.on('close', () => { clearInterval(purge); try { db.close(); } catch { /* already closed */ } });
+  return server;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

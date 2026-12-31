@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · My Next Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body class="auth-page">
+<main class="auth-card">
+  <a class="brand" href="./" id="brand"></a>
+  <h1>Welcome back</h1><p class="muted">Log in to your designs and your team.</p>
+    <form id="form" novalidate>
+      <label class="f">Email<input name="email" type="email" autocomplete="email" required></label>
+      <label class="f">Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="form-error" id="error" role="alert"></p>
+      <button class="btn primary wide" id="submit">Log in</button>
+    </form>
+    <p class="muted small">New here? <a href="./signup" id="alt">Create an account</a></p>
+</main>
+<script type="module" src="./auth-page.js"></script>
+</body>
+</html>

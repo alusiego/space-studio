@@ -6,6 +6,13 @@ Design any room before you buy a thing. My Next Space Studio is a free browser r
 - **Real-brand catalog** (Panasonic, Samsung, IKEA and more to come) with sizes from each maker's published specs and links to the source. 3D models are drawn at the real size.
 - **Lighting modes:** daylight, golden hour, evening and night, with real ceiling lights.
 - **Settings:** units (cm, or feet and inches), currency, theme (light or dark), text size, reduced motion, snapping, labels, default room and view, 3D quality, JAY behaviour, autosave, data export and "forget this device".
+- **Accounts and company mode:**
+  - sign up and log in;
+  - company workspaces with owner, designer and sales roles;
+  - team invites by link;
+  - each company only ever sees its own projects.
+- **Three ways to start:** guided design (step by step), Ask JAY (describe it) or blank slate.
+- **Projects saved to your account:** auto-save, restore points for every save, duplicate, and a warning when a teammate saved at the same time.
 - **2D floor plan + live 3D view.** Drag furniture in either view; wall pieces snap flat to the nearest wall.
 - **Smart design checks** for each room:
   - clashes;
@@ -26,7 +33,7 @@ You need Node.js 20 or newer. There are no packages to install.
 
 ```sh
 npm start        # http://127.0.0.1:3000
-npm test         # 21 tests: room logic, JAY and server
+npm test         # 28 tests: room logic, JAY, server, accounts and security
 ```
 
 Settings (environment variables):
@@ -47,6 +54,7 @@ Settings (environment variables):
 - `public/view3d.js`: the 3D view, using [three.js](https://threejs.org) (bundled in `public/vendor/`, MIT licence).
 - `public/planner.js`: the planner page: undo, save, share, picture.
 - `public/jay.js`: JAY. Reads a description into a brief, lays out the room, then tidies it until it passes the checks. Rule-based for now; a language model can be added behind the same `read()` brief.
+- `lib/db.mjs`, `lib/accounts.mjs`: the SQLite database (built into Node 22+) and all account, team and project rules. Passwords are hashed with scrypt, logins use HttpOnly cookies, changes must carry the `X-MNSS` header from our own pages, and repeated wrong passwords lock the account for 15 minutes.
 - `public/settings.js`: settings, units and currency helpers.
 - `public/catalog-page.js`: the catalog page.
 

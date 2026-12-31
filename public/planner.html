@@ -22,6 +22,7 @@
     </div>
     <button class="btn small jay-btn" id="jay-open" title="Describe a room and JAY designs it (J)"><span class="jay-dot"></span>Ask JAY</button>
     <button class="btn small" id="picture" title="Download a picture of the 3D view">Picture</button>
+    <button class="btn small" id="restore" hidden title="Go back to an earlier save">Restore</button>
     <button class="btn small" id="share">Share</button>
     <button class="btn primary small" id="save">Save</button>
     <a class="btn ghost small" href="./settings" title="Settings" aria-label="Settings">⚙</a>
@@ -94,6 +95,13 @@
         <button class="btn primary" id="jay-go" value="default">Design it</button>
       </div>
     </div>
+  </form>
+</dialog>
+<dialog class="jay" id="restore-dialog">
+  <form method="dialog">
+    <div class="jay-head"><div><h2>Restore points</h2><p>Every save is kept. Pick one to go back to it; your current version stays in the list.</p></div></div>
+    <div class="jay-body"><ul class="restore-list" id="restore-list"></ul></div>
+    <div class="jay-actions" style="padding:0 18px 18px"><button class="btn" type="button" id="mark-point">Save a named restore point</button><button class="btn primary" value="close">Close</button></div>
   </form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>

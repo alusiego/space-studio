@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · My Next Space Studio</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="site-header app-header">
+  <a class="brand" href="./app" id="brand"></a>
+  <nav aria-label="Main">
+    <a class="btn ghost" href="#projects" data-view="projects">Projects</a>
+    <a class="btn ghost" href="#team" data-view="team">Team</a>
+    <a class="btn ghost" href="./catalog">Catalog</a>
+    <a class="btn ghost" href="./settings" aria-label="Settings" title="Settings">⚙</a>
+    <label class="sr-only" for="workspace">Workspace</label>
+    <select id="workspace" class="ws-switch" title="Switch workspace"></select>
+    <button class="btn" id="logout">Log out</button>
+  </nav>
+</header>
+
+<main class="dash">
+  <section id="view-projects">
+    <p class="eyebrow" id="hello">Welcome</p>
+    <h1 class="dash-title">Start a new design</h1>
+    <div class="modes">
+      <button class="mode" data-mode="guided">
+        <span class="mode-icon" aria-hidden="true">①②③</span>
+        <strong>Guided design</strong>
+        <span>Answer a few simple questions. We set up the room and furniture for you, then you adjust.</span>
+        <em>Best for beginners</em>
+      </button>
+      <button class="mode" data-mode="jay">
+        <span class="mode-icon" aria-hidden="true"><span class="jay-dot" style="width:26px;height:26px"></span></span>
+        <strong>Ask JAY</strong>
+        <span>Describe the room in your own words, like "an L-shaped kitchen with white cabinets".</span>
+        <em>Fastest</em>
+      </button>
+      <button class="mode" data-mode="blank">
+        <span class="mode-icon" aria-hidden="true">▢</span>
+        <strong>Blank slate</strong>
+        <span>An empty room with the walls you set. Place every piece yourself.</span>
+        <em>For experienced designers</em>
+      </button>
+    </div>
+
+    <div class="dash-row">
+      <h2 class="dash-sub">Your projects</h2>
+      <label class="sr-only" for="search">Search projects</label>
+      <input class="cat-search" id="search" type="search" placeholder="Search projects" style="max-width:280px">
+    </div>
+    <div class="projects" id="projects" aria-live="polite"></div>
+  </section>
+
+  <section id="view-team" hidden>
+    <h1 class="dash-title">Team</h1>
+    <div class="card" id="company-card"></div>
+    <div class="card" id="invite-card" hidden>
+      <h2>Invite someone</h2>
+      <form id="invite-form" class="invite-row" novalidate>
+        <label class="f">Email<input name="email" type="email" required></label>
+        <label class="f">Role<select name="role"><option value="designer">Designer: can design and edit</option><option value="sales">Sales: can design, quote and present</option></select></label>
+        <button class="btn primary">Create invite link</button>
+      </form>
+      <p class="form-error" id="invite-error" role="alert"></p>
+      <div id="invite-link"></div>
+      <p class="muted small">Emails aren't connected yet, so copy the link and send it yourself. It works once, for that email, for 7 days.</p>
+    </div>
+    <div class="card"><h2>Members</h2><div id="members"></div></div>
+  </section>
+</main>
+
+<dialog class="jay wizard" id="wizard">
+  <form method="dialog" id="wizard-form">
+    <div class="jay-head"><div><h2 id="wiz-title">Guided design</h2><p id="wiz-step">Step 1 of 4</p></div></div>
+    <div class="jay-body" id="wiz-body"></div>
+    <p class="form-error" id="wiz-error" role="alert" style="margin:0 18px"></p>
+    <div class="jay-actions" style="padding:0 18px 18px">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn" type="button" id="wiz-back">Back</button>
+      <button class="btn primary" type="button" id="wiz-next">Next</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
