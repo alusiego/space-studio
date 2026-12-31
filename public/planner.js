@@ -554,7 +554,15 @@ function photoReset() {
   $('photo-close').textContent = 'Close';
   $('photo-fill').style.width = '0%'; $('photo-bar').setAttribute('aria-valuenow', '0');
   $('photo-img').removeAttribute('src');
+  photoVersions = null; $('photo-clean-box').hidden = true;
 }
+// The finished photo can come in up to three versions (AI clean-up, gentle clean-up, as traced): the person picks.
+let photoVersions = null;
+const CLEAN_LABELS = { ai: 'AI clean-up (sharpest)', gentle: 'Gentle clean-up', raw: 'None (as traced, grainy)' };
+$('photo-clean').addEventListener('change', e => {
+  const v = photoVersions?.[e.target.value];
+  if (typeof v === 'string' && v.startsWith('data:image/')) { photoUrl = v; $('photo-img').src = v; }
+});
 const ANGLE_IDS = /^(current|door|corner[1-4])$/;
 const photoAngle = () => (ANGLE_IDS.test($('photo-angle').value) ? $('photo-angle').value : 'current');
 function showAnglePreview() {
@@ -599,8 +607,15 @@ $('photo-real').onclick = async () => {
       },
       onPreview: (url) => { $('photo-img').src = url; },
       onStage: (text) => { $('photo-status').textContent = text; },
+      onVersions: (v) => {
+        photoVersions = v && typeof v === 'object' ? v : null;
+        const keys = ['ai', 'gentle', 'raw'].filter(k => typeof photoVersions?.[k] === 'string');
+        $('photo-clean').replaceChildren(...keys.map(k => new Option(CLEAN_LABELS[k], k)));
+        $('photo-clean-box').hidden = keys.length < 2;
+      },
     });
     $('photo-img').src = photoUrl;
+    if (photoVersions) $('photo-clean').value = Object.keys(photoVersions).find(k => photoVersions[k] === photoUrl) || 'gentle';
     $('photo-fill').style.width = '100%';
     $('photo-status').textContent = 'Your photo is ready.';
     $('photo-keep').hidden = true; $('photo-download').hidden = false; $('photo-close').textContent = 'Close';

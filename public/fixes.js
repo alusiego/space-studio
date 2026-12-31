@@ -17,8 +17,9 @@ export function fixOptions(design, problem, fmt = n => `${Math.round(n)} cm`, in
   if (!problem || problem.level !== 'problem' || !Array.isArray(problem.items) || !problem.items.length) return [];
   const beforeList = problems(design), before = beforeList.length, known = new Set(beforeList.map(c => c.text));
   let tries = Math.max(10, Math.round(MAX_TRIES * Math.min(1, 60 / Math.max(1, design.items.length))));
+  const deadline = performance.now() + 1500; // never think about one problem for more than 1.5 seconds
   const works = ops => {
-    if (tries-- <= 0) return false;
+    if (tries-- <= 0 || performance.now() > deadline) return false;
     const d = copyOf(design);
     applyFix(d, { ops });
     const after = problems(d);

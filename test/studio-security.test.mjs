@@ -105,12 +105,12 @@ test('S12. Clean-up of a full 1500×1000 photo stays under 6 seconds', () => {
 test('S13. The AI denoiser loads only from our own site, only when a photo needs it, and only with WebGPU', () => {
   const v = src('view3d.js');
   assert.match(v, /if \(typeof navigator === 'undefined' \|\| !navigator\.gpu\) return null;/);
-  assert.match(v, /import\('\.\/vendor\/oidn\.js'\)\.then\(m => m\.initUNetFromURL\('\.\/vendor\/oidn\/rt_ldr_alb_nrm\.tza'/);
+  assert.match(v, /const m = await import\('\.\/vendor\/oidn\.js'\);\n\s*return m\.initUNetFromURL\('\.\/vendor\/oidn\/rt_ldr_alb_nrm\.tza', \{ device \}, \{ aux: true \}\);/);
   assert.doesNotMatch(src('vendor/oidn.js'), /https?:\/\/[a-z0-9.-]+\.[a-z]{2,}\/[^\s"']*\.(js|wasm|tza)|importScripts|new Function\(|eval\(/);
 });
-test('S14. The AI denoiser can never hang the photo (45-second limit, then our own clean-up)', () => {
-  assert.match(src('view3d.js'), /resolve\(null\); \}, 45000\);/);
-  assert.match(src('view3d.js'), /if \(ai\) \{ img\.data\.set\(ai\);/);
+test('S14. The AI denoiser can never hang the photo (60-second limit, then our own clean-up)', () => {
+  assert.match(src('view3d.js'), /resolve\(null\); \}, 60000\);/);
+  assert.match(src('view3d.js'), /if \(ai && looksAlike\(ai, gentle, w\)\) \{ img\.data\.set\(ai\);/);
 });
 test('S15. The AI weights are the published Intel file (checked by fingerprint) and licences are kept', () => {
   const buf = readFileSync(new URL('../public/vendor/oidn/rt_ldr_alb_nrm.tza', import.meta.url));
@@ -151,4 +151,19 @@ test('S25. The extra files stay a sensible size', () => {
   assert.ok(statSync(new URL('../public/vendor/oidn.js', import.meta.url)).size < 200_000);
   assert.ok(statSync(new URL('../public/vendor/oidn/rt_ldr_alb_nrm.tza', import.meta.url)).size < 2_500_000);
   assert.doesNotMatch(src('planner.html'), /oidn/);
+});
+
+test('S26. The AI denoiser runs without half-precision maths (it crinkled photos on some graphics cards)', () => {
+  const v = src('view3d.js');
+  assert.match(v, /const device = await adapter\.requestDevice\(\);/);
+  assert.doesNotMatch(v, /shader-f16/);
+});
+test('S27. A broken AI result is caught and never shown (falls back to the gentle clean-up)', () => {
+  assert.match(src('view3d.js'), /return blocks > 0 && total \/ blocks < 9 && worst < 60;/);
+  assert.match(src('view3d.js'), /return \{ best: versions\.ai \? 'ai' : 'gentle', versions \};/);
+});
+test('S28. The person can switch clean-up after the photo (AI, gentle, none), only between real images', () => {
+  const p = src('planner.js');
+  assert.match(p, /if \(typeof v === 'string' && v\.startsWith\('data:image\/'\)\) \{ photoUrl = v;/);
+  assert.match(p, /\['ai', 'gentle', 'raw'\]\.filter/);
 });

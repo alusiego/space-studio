@@ -576,3 +576,4 @@ dialog.photo-dialog { width: min(880px, calc(100vw - 24px)); }
 .photo-setup .check { display: flex; gap: 6px; align-items: center; font-size: .88rem; padding-bottom: 8px; }
 .photo-stage { margin-bottom: 10px; }
 @media (max-width: 560px) { .photo-setup { grid-template-columns: 1fr; } }
+.photo-clean { max-width: 320px; margin-top: 6px; }

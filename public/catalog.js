@@ -131,8 +131,20 @@ export function itemsFor(roomType) {
   return room ? [...room.items, ...STRUCTURE] : [...STRUCTURE];
 }
 
+// Looking items up happens thousands of times per check, so each room's items are indexed once (rebuilt if the
+// catalog grows). The first item with a name wins, exactly as a plain search would.
+const findIndex = new Map();
 export function findItem(roomType, ref) {
-  return itemsFor(roomType).find(i => i.ref === ref) || null;
+  if (typeof ref !== 'string') return null;
+  const room = ROOMS[roomType], key = room ? roomType : '';
+  const count = (room ? room.items.length : 0) + STRUCTURE.length;
+  let idx = findIndex.get(key);
+  if (!idx || idx.count !== count) {
+    idx = { count, map: new Map() };
+    for (const i of itemsFor(roomType)) if (!idx.map.has(i.ref)) idx.map.set(i.ref, i);
+    findIndex.set(key, idx);
+  }
+  return idx.map.get(ref) || null;
 }
 
 /** Every item in every room, with its room, for the catalog page. */

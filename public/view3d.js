@@ -1043,12 +1043,20 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   async function aiDenoise(color, aux) {
     if (typeof navigator === 'undefined' || !navigator.gpu) return null;
     try {
-      if (!unetPromise) unetPromise = import('./vendor/oidn.js').then(m => m.initUNetFromURL('./vendor/oidn/rt_ldr_alb_nrm.tza', undefined, { aux: true }));
+      // Our own graphics-card connection with no "half-precision" maths: some cards produce a crinkled,
+      // over-coloured picture with it on. Full precision is a little slower but correct everywhere.
+      if (!unetPromise) unetPromise = (async () => {
+        const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+        if (!adapter) throw new Error('no adapter');
+        const device = await adapter.requestDevice();
+        const m = await import('./vendor/oidn.js');
+        return m.initUNetFromURL('./vendor/oidn/rt_ldr_alb_nrm.tza', { device }, { aux: true });
+      })();
       const unet = await unetPromise;
       const { w, h } = aux;
       return await new Promise((resolve) => {
         let abort = null;
-        const timer = setTimeout(() => { try { if (typeof abort === 'function') abort(); } catch { /* ignore */ } resolve(null); }, 45000);
+        const timer = setTimeout(() => { try { if (typeof abort === 'function') abort(); } catch { /* ignore */ } resolve(null); }, 60000);
         abort = unet.tileExecute({
           color: { data: color, width: w, height: h },
           albedo: { data: aux.albedo, width: w, height: h },
@@ -1058,21 +1066,48 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
       });
     } catch { unetPromise = null; return null; }
   }
-  /** Final clean-up of a path-traced picture: remove fireflies, then the AI denoiser (or our guided one). PNG data URL. */
+  /**
+   * Final clean-up of a path-traced picture. Makes up to three versions so the person can choose:
+   * raw (as traced), gentle (our own edge-keeping clean-up) and AI (Intel's denoiser, where WebGPU works).
+   * The AI version is only offered if it looks like the same picture as the gentle one: a denoiser that has gone
+   * wrong (crinkled patterns, shifted colours) is caught and left out. Returns { best, versions }.
+   */
   async function finishPicture(aux, samplesDone, samplesWanted) {
     const { w, h } = aux;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(renderer.domElement, 0, 0);
     const img = g.getImageData(0, 0, w, h);
+    const versions = { raw: c.toDataURL('image/png') };
     despeckle(img.data, w, h, 2);
-    const ai = await aiDenoise(new Uint8ClampedArray(img.data), aux);
-    if (ai) { img.data.set(ai); g.putImageData(img, 0, 0); return c.toDataURL('image/png'); }
-    // Fewer rays traced means more grain: smooth further (more passes) when the photo stopped early.
+    const cleanInput = new Uint8ClampedArray(img.data);
     const passes = samplesDone >= samplesWanted * .9 ? 3 : samplesDone >= samplesWanted * .3 ? 4 : 5;
-    img.data.set(guidedDenoise(img.data, aux.albedo, aux.normal, w, h, { iterations: passes }));
-    g.putImageData(img, 0, 0);
-    return c.toDataURL('image/png');
+    const gentle = guidedDenoise(cleanInput, aux.albedo, aux.normal, w, h, { iterations: passes });
+    img.data.set(gentle); g.putImageData(img, 0, 0);
+    versions.gentle = c.toDataURL('image/png');
+    const ai = await aiDenoise(new Uint8ClampedArray(cleanInput), aux);
+    if (ai && !looksAlike(ai, gentle, w)) console.warn('Photo: the AI clean-up looked wrong on this device, so the gentle clean-up is used.');
+    if (ai && looksAlike(ai, gentle, w)) { img.data.set(ai); g.putImageData(img, 0, 0); versions.ai = c.toDataURL('image/png'); }
+    return { best: versions.ai ? 'ai' : 'gentle', versions };
+  }
+  /**
+   * Same picture? Compare both versions in 24×24-pixel blocks (the overall look, not the grain, which the two
+   * clean-ups treat differently). A broken denoiser shifts colours or leaves dark crinkled patches, which shows up
+   * as blocks that differ a lot. w = width of the picture in pixels.
+   */
+  function looksAlike(a, b, w) {
+    const B = 24, h = a.length / 4 / w;
+    let worst = 0, total = 0, blocks = 0;
+    for (let by = 0; by + B <= h; by += B) for (let bx = 0; bx + B <= w; bx += B) {
+      let d = 0;
+      for (let c = 0; c < 3; c++) {
+        let sa = 0, sb = 0;
+        for (let y = by; y < by + B; y += 3) for (let x = bx; x < bx + B; x += 3) { const i = (y * w + x) * 4 + c; sa += a[i]; sb += b[i]; }
+        d += Math.abs(sa - sb) / 64;
+      }
+      worst = Math.max(worst, d / 3); total += d / 3; blocks++;
+    }
+    return blocks > 0 && total / blocks < 9 && worst < 60;
   }
   /** A quick look at a photo angle (normal 3D drawing, a second or less), for choosing before the real photo. */
   function previewAngle(angle, staging = true) {
@@ -1088,7 +1123,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     return url;
   }
 
-  async function takePhoto({ samples = 400, maxMs = 120000, angle = 'current', staging = true, onProgress = () => {}, onPreview = () => {}, onStage = () => {} } = {}) {
+  async function takePhoto({ samples = 400, maxMs = 120000, angle = 'current', staging = true, onProgress = () => {}, onPreview = () => {}, onStage = () => {}, onVersions = () => {} } = {}) {
     if (photoing) throw new Error('A photo is already being made.');
     const gl = renderer.getContext();
     if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error("This device can't make real-light photos (it needs WebGL 2). Try a computer, or use Quick picture.");
@@ -1148,10 +1183,14 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
         if (n >= samples || job.finishNow || t - t0 > maxMs) {
           onStage('Cleaning up the photo…');
           (async () => {
-            let url;
+            let url, versions = null;
             // Fewer rays traced (slow device, or stopped early) means more grain, so the clean-up smooths more.
-            try { url = aux ? await finishPicture(aux, n, samples) : cleanFireflies(renderer.domElement, 3, n >= samples * .75 ? 0 : Math.min(.6, 1 - n / samples)); } catch { url = renderer.domElement.toDataURL('image/png'); }
+            try {
+              if (aux) { const r = await finishPicture(aux, n, samples); versions = r.versions; url = r.versions[r.best]; }
+              else url = cleanFireflies(renderer.domElement, 3, n >= samples * .75 ? 0 : Math.min(.6, 1 - n / samples));
+            } catch { url = renderer.domElement.toDataURL('image/png'); }
             finish();
+            onVersions(versions);
             resolve(url);
           })();
           return;
