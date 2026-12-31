@@ -1,4 +1,5 @@
 import { ROOMS, FLOORS, itemsFor } from './catalog.js';
+import { grouped } from './groups.js';
 import { newDesign, addItem, place, rotate, checks, estimate, spec, invalid, uid } from './design.js';
 import { createPlan } from './plan2d.js';
 import { LOGO } from './icons.js';
@@ -115,6 +116,7 @@ function renderAll({ quick = false } = {}) {
   if (quick) return;
   renderSelected();
   renderChecks(list);
+  renderCounts(list);
   renderEstimate();
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
@@ -132,20 +134,70 @@ async function loadCustomProducts() {
 }
 const customItem = p => toItem(p.ref, p.product);
 
+// "Add" in three steps: 1. what kind of thing, 2. which one, 3. wood or finish. Search sits underneath for people
+// who already know the name. Everything is built from the catalog, so new items find their group by themselves.
+let pickGroup = '', pickRef = '';
+function catalogEntries() {
+  return [
+    ...customProducts.filter(p => p.scope === 'company').map(p => ({ item: customItem(p), source: 'company' })),
+    ...customProducts.filter(p => p.scope === 'platform').map(p => ({ item: customItem(p), source: 'platform' })),
+    ...itemsFor(design.roomType).map(item => ({ item })),
+  ];
+}
 function renderCatalog() {
+  const groups = grouped(catalogEntries(), design.roomType);
+  if (!groups.some(([g]) => g === pickGroup)) pickGroup = groups.find(([g]) => g !== 'Your catalog' && g !== 'My Next Space catalog')?.[0] || groups[0]?.[0] || '';
+  $('pick-group').innerHTML = groups.map(([g, list]) => `<option value="${esc(g)}" ${g === pickGroup ? 'selected' : ''}>${esc(g)} (${list.length})</option>`).join('');
+  const list = groups.find(([g]) => g === pickGroup)?.[1] || [];
+  if (!list.some(i => i.ref === pickRef)) pickRef = list[0]?.ref || '';
+  $('pick-item').innerHTML = list.map(i => `<option value="${esc(i.ref)}" ${i.ref === pickRef ? 'selected' : ''}>${esc(i.name)}${i.price ? ` · ${money(i.price)}` : ''}</option>`).join('');
+  const it = list.find(i => i.ref === pickRef);
+  const finishable = it && !it.structure;
+  $('pick-finish-step').hidden = !finishable;
+  if (finishable && !$('pick-finish').options.length) $('pick-finish').innerHTML = menuHtml(finishMenu(), '', 'Same as the room style');
+  const pf = FINISHES[$('pick-finish').value];
+  const swatch = pf && !pf.tint ? pf.color : it?.color;
+  $('pick-card').innerHTML = it ? `<span class="swatch" style="background:${esc(swatch || '#fff')}"></span>
+    <span><span class="nm">${esc(it.name)}</span><br><span class="sz">${size3(it.w, it.d, it.h, S)}${it.lift ? ` · ${len(it.lift, S)} off the floor` : ''}${it.price ? ` · ${money(it.price)}` : it.brand ? ` · ${esc(it.brand)}` : ''}</span>
+    ${it.note ? `<br><span class="sz">${esc(it.note)}</span>` : ''}</span>` : '<span class="muted">Nothing to add in this room yet.</span>';
+  $('pick-add').disabled = !it;
+
   const q = $('search').value.trim().toLowerCase();
-  const items = itemsFor(design.roomType).filter(i => !q || i.name.toLowerCase().includes(q));
-  const mine = customProducts.filter(p => p.scope === 'company').map(customItem).filter(i => !q || i.name.toLowerCase().includes(q));
-  const shared = customProducts.filter(p => p.scope === 'platform').map(customItem).filter(i => !q || i.name.toLowerCase().includes(q));
-  const group = (title, list) => list.length ? `<h3>${title}</h3>` + list.map(i => `
+  if (!q) { $('catalog').innerHTML = ''; return; }
+  const hits = catalogEntries().filter(e => e.item.name.toLowerCase().includes(q)).slice(0, 40);
+  $('catalog').innerHTML = hits.map(({ item: i }) => `
     <button type="button" data-ref="${esc(i.ref)}">
       <span class="swatch" style="background:${esc(i.color)}"></span>
       <span><span class="nm">${esc(i.name)}</span><br><span class="sz">${size3(i.w, i.d, i.h, S)}</span></span>
       <span class="pr">${i.price ? money(i.price) : i.brand ? esc(i.brand) : ''}</span>
-    </button>`).join('') : '';
-  $('catalog').innerHTML = group('Your catalog', mine) + group('My Next Space catalog', shared)
-    + group(ROOMS[design.roomType].label, items.filter(i => !i.structure)) + group('Doors and windows', items.filter(i => i.structure))
-    || '<p class="muted">Nothing matches that search.</p>';
+    </button>`).join('') || '<p class="muted">Nothing matches that search.</p>';
+}
+$('pick-group').addEventListener('change', e => { pickGroup = e.target.value; pickRef = ''; renderCatalog(); });
+$('pick-item').addEventListener('change', e => { pickRef = e.target.value; renderCatalog(); });
+$('pick-finish').addEventListener('change', () => renderCatalog());
+$('pick-add').addEventListener('click', () => {
+  if (!pickRef) return;
+  const f = $('pick-finish-step').hidden ? '' : $('pick-finish').value;
+  addFromCatalog(pickRef, Object.prototype.hasOwnProperty.call(FINISHES, f) ? f : '');
+  toast('Added. Drag it on the plan to place it, or press R to turn it.');
+});
+
+// Left-hand tabs: Add, Room, Style. Arrow keys move between tabs, as screen readers expect.
+const ptabs = [...document.querySelectorAll('[data-ptab]')];
+function showTab(name) {
+  for (const t of ptabs) {
+    const on = t.dataset.ptab === name;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+    $(`pane-${t.dataset.ptab}`).hidden = !on;
+  }
+}
+for (const t of ptabs) {
+  t.addEventListener('click', () => showTab(t.dataset.ptab));
+  t.addEventListener('keydown', e => {
+    const i = ptabs.indexOf(t), n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!n) return;
+    const next = ptabs[(i + n + ptabs.length) % ptabs.length]; showTab(next.dataset.ptab); next.focus();
+  });
 }
 
 function renderSelected() {
@@ -192,25 +244,57 @@ function renderChecks(list) {
   $('checks').innerHTML = list.map((c, i) => `<li class="${c.level}" ${c.items.length ? `data-items="${esc(c.items.join(','))}" tabindex="0" title="Show on the plan"` : ''}><span class="dot"></span><span>${esc(c.text)}${c.fix ? `<br><button type="button" class="btn small fix" data-fix="${i}">${esc(c.fix.label)}</button>` : ''}${c.level === 'problem' ? `<span class="options" data-options="${i}"><span class="meta">Finding options…</span></span>` : ''}</span></li>`).join('');
   scheduleOptions(list);
 }
+function renderCounts(list) {
+  const p = list.filter(c => c.level === 'problem').length;
+  $('checks-count').textContent = p ? `${p} to fix` : design.items.length ? 'all good' : '';
+  $('checks-count').dataset.level = p ? 'problem' : 'good';
+}
 // Options for problems are worked out just after the list shows (trying fixes takes a moment), and only for
 // the design as it is now: if it changes in between, the old answer is thrown away.
 let optionsTimer = null, lastOptions = [];
+// The search runs in a background worker (fix-worker.js) so the page stays smooth. If a browser can't run one,
+// it falls back to working here, one problem at a time between frames.
+let fixWorker = null, optionsJob = 0;
+try {
+  fixWorker = new Worker('./fix-worker.js', { type: 'module' });
+  fixWorker.onerror = () => { fixWorker = null; };
+} catch { fixWorker = null; }
+function showOptions(list, byText) {
+  lastOptions = list.map(c => (c.level === 'problem' ? byText.get(c.text) || [] : []));
+  list.forEach((c, i) => {
+    const box = $('checks').querySelector(`[data-options="${i}"]`);
+    if (!box) return;
+    const opts = lastOptions[i];
+    box.innerHTML = opts.length
+      ? `<span class="meta">Options:</span>` + opts.map((o, j) => `<button type="button" class="btn small fix" data-opt="${i}:${j}">${esc(o.label)}</button>`).join('')
+      : `<span class="meta">No automatic fix: move or remove one of these by hand.</span>`;
+  });
+}
 function scheduleOptions(list) {
   clearTimeout(optionsTimer);
-  const stamp = snapshot();
+  const job = ++optionsJob;
+  lastOptions = [];
+  if (!list.some(c => c.level === 'problem')) return;
   optionsTimer = setTimeout(() => {
-    if (stamp !== snapshot()) return;
+    if (job !== optionsJob) return;
+    if (fixWorker) {
+      fixWorker.onmessage = ({ data }) => {
+        if (data?.id !== job || job !== optionsJob || !Array.isArray(data.options)) return;
+        showOptions(list, new Map(data.options));
+      };
+      fixWorker.postMessage({ id: job, design: JSON.parse(snapshot()), settings: { units: S.units } });
+      return;
+    }
+    const probs = list.filter(c => c.level === 'problem'), byText = new Map();
     let n = 0;
-    lastOptions = list.map(c => (c.level === 'problem' ? fixOptions(design, c, L, n++) : []));
-    list.forEach((c, i) => {
-      const box = $('checks').querySelector(`[data-options="${i}"]`);
-      if (!box) return;
-      const opts = lastOptions[i];
-      box.innerHTML = opts.length
-        ? `<span class="meta">Options:</span>` + opts.map((o, j) => `<button type="button" class="btn small fix" data-opt="${i}:${j}">${esc(o.label)}</button>`).join('')
-        : `<span class="meta">No automatic fix: move or remove one of these by hand.</span>`;
-    });
-  }, 180);
+    const step = () => {
+      if (job !== optionsJob) return;
+      const c = probs[n]; if (!c) return showOptions(list, byText);
+      byText.set(c.text, fixOptions(design, c, L, n++));
+      setTimeout(step, 0);
+    };
+    step();
+  }, 120);
 }
 $('checks').addEventListener('click', e => {
   const opt = e.target.closest('button[data-opt]');
@@ -249,6 +333,7 @@ $('fix-all').addEventListener('click', () => {
 
 function renderEstimate() {
   const est = estimate(design);
+  $('est-total').textContent = est.lines.length ? money(est.total) : '';
   if (!est.lines.length && !est.branded.length) { $('estimate').innerHTML = '<p class="muted">Nothing priced yet.</p>'; return; }
   $('estimate').innerHTML = `<table><tbody>
     ${est.lines.map(l => `<tr><td>${l.qty} × ${esc(l.name)}</td><td>${money(l.total)}</td></tr>`).join('')}
@@ -257,11 +342,13 @@ function renderEstimate() {
 }
 
 // ---------- Actions ----------
-function addFromCatalog(ref) {
+function addFromCatalog(ref, finish = '') {
   const before = snapshot();
   const custom = customProducts.find(p => p.ref === ref);
   if (custom) design.products = { ...(design.products || {}), [ref]: custom.product }; // the design keeps its own copy
-  const it = addItem(design, ref);
+  let it;
+  try { it = addItem(design, ref); } catch { toast('That item is not available in this room.'); return; }
+  if (finish) it.finish = finish;
   selected = it.uid;
   commit(before);
 }

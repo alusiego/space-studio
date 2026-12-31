@@ -502,3 +502,37 @@ dialog.product-form .jay-body { max-height: 68vh; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .jayball *, .jayball *::before { animation: none !important; } }
 .jay-working { display: grid; justify-items: center; gap: 10px; padding: 26px 0; }
 .jay-working p { margin: 0; color: var(--muted); font-weight: 600; }
+
+/* ---------- Planner tools: Add / Room / Style tabs ---------- */
+.ptabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card); z-index: 2; }
+.ptabs button { border: 1px solid transparent; background: transparent; border-radius: 9px; padding: 8px 6px; font-weight: 700; font-size: .88rem; color: var(--muted); cursor: pointer; }
+.ptabs button:hover { color: inherit; background: rgba(0,0,0,.04); }
+.ptabs button[aria-selected="true"] { background: #111; color: #fff; }
+.panel .pane { border-bottom: none; }
+.panel h2.sub { margin-top: 18px; }
+.pane-note { font-size: .8rem; margin: -4px 0 10px; }
+.pick-steps { grid-template-columns: 1fr; counter-reset: none; list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pick-steps .field { display: grid; gap: 4px; font-weight: 600; font-size: .86rem; }
+.pick-steps select { width: 100%; }
+.step-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--gold, #c9a45c); color: #fff; font-size: .72rem; font-weight: 800; margin-right: 4px; }
+.pick-card { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: start; margin: 12px 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fffcf6; min-height: 60px; }
+.pick-card .swatch { width: 40px; height: 40px; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); }
+.pick-card .nm { font-weight: 700; }
+.pick-card .sz { color: var(--muted); font-size: .8rem; }
+.pick-add { width: 100%; }
+.search-box { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.search-box .catalog:not(:empty) { margin-top: 8px; }
+.panel h2 .count { text-transform: none; letter-spacing: 0; font-weight: 700; font-size: .78rem; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #eef7ee; color: #23753a; }
+.panel h2 .count:empty { display: none; }
+.panel h2 .count[data-level="problem"] { background: #fde8e6; color: #b3261e; }
+.panel details.estimate { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.panel details.estimate summary { cursor: pointer; list-style: none; }
+.panel details.estimate summary::-webkit-details-marker { display: none; }
+.panel details.estimate summary h2 { margin: 0; display: flex; align-items: center; }
+.panel details.estimate summary h2::after { content: '▾'; margin-left: auto; transition: transform .2s; }
+.panel details.estimate:not([open]) summary h2::after { transform: rotate(-90deg); }
+.panel details.estimate[open] summary { margin-bottom: 10px; }
+:root[data-theme="dark"] .ptabs button[aria-selected="true"] { background: #f3efe7; color: #111; }
+:root[data-theme="dark"] .pick-card { background: rgba(255,255,255,.04); }
+.pick-steps > li { display: block; }
+.pick-steps > li[hidden] { display: none; }

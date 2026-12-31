@@ -108,7 +108,7 @@ test('F10. Doors are never removed by an option (windows may be)', () => {
 test('F11. The page shows options by number and only for the design as it is now', () => {
   const p = src('planner.js');
   assert.match(p, /data-opt="\$\{i\}:\$\{j\}"/);
-  assert.match(p, /if \(stamp !== snapshot\(\)\) return;/);
+  assert.match(p, /if \(data\?\.id !== job \|\| job !== optionsJob/);
   assert.match(p, /\$\{esc\(o\.label\)\}/);
 });
 test('F12. Applying an option can be undone (it goes through the normal undo history)', () => {

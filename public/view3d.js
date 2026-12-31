@@ -648,7 +648,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(host);
+  new ResizeObserver(() => { resize(); wake = Math.max(wake, 2); }).observe(host);
 
   function buildRoom(d) {
     roomGroup.clear();
@@ -775,20 +775,35 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   renderer.domElement.addEventListener('pointerup', end);
   renderer.domElement.addEventListener('pointercancel', end);
 
-  let running = true;
+  // Draw only when something changed: the camera moved, a door is opening, fish are swimming, or the design
+  // changed. A still picture costs nothing, so the page stays fast and phones and laptops stay cool.
+  let fishTanks = false;
+  const reduceMotion = () => document.documentElement.dataset.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let running = true, wake = 3, onScreen = true;
+  const invalidate = () => { wake = Math.max(wake, 2); };
+  controls.addEventListener('change', invalidate);
+  try {
+    new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) invalidate(); }).observe(renderer.domElement);
+  } catch { /* old browser: always on screen */ }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) invalidate(); });
   (function loop() {
     if (!running) return;
     requestAnimationFrame(loop);
-    controls.update();
-    cutaway();
+    if (document.hidden || !onScreen) return;
+    const moving = controls.update();
     const now = performance.now() / 1000;
+    let busy = moving;
     for (const [uid, g] of byUid) {
       if (!g.userData.parts?.length) continue;
       const want = openAll || openTarget.has(uid) ? 1 : 0, t = g.userData.t || 0;
-      if (t !== want) { g.userData.t = Math.abs(want - t) < .02 ? want : t + (want - t) * .12; openT.set(uid, g.userData.t); poseParts(g); }
+      if (t !== want) { busy = true; g.userData.t = Math.abs(want - t) < .02 ? want : t + (want - t) * .12; openT.set(uid, g.userData.t); poseParts(g); }
     }
+    if (fishTanks && !reduceMotion()) busy = true;
+    if (!busy && wake <= 0) return;
+    wake = Math.max(0, wake - 1);
+    cutaway();
     // Fish swim slow loops inside their tank.
-    itemsGroup.traverse(o => {
+    if (fishTanks) itemsGroup.traverse(o => {
       if (!o.userData.fish) return;
       const b = o.userData.box;
       o.children.forEach(f => {
@@ -801,19 +816,19 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   })();
 
   return {
-    render,
-    resize,
+    render(d, sel) { render(d, sel); fishTanks = false; itemsGroup.traverse(o => { if (o.userData.fish) fishTanks = true; }); invalidate(); },
+    resize() { resize(); invalidate(); },
     resetCamera: frame,
     /** Open or close one item's doors and drawers (animated). */
-    setOpen(uid, on) { if (on) openTarget.add(uid); else openTarget.delete(uid); },
+    setOpen(uid, on) { if (on) openTarget.add(uid); else openTarget.delete(uid); invalidate(); },
     isOpen(uid) { return openAll || openTarget.has(uid); },
-    setOpenAll(on) { openAll = !!on; if (!on) openTarget.clear(); },
+    setOpenAll(on) { openAll = !!on; if (!on) openTarget.clear(); invalidate(); },
     canOpen(uid) { return !!byUid.get(uid)?.userData.parts?.length; },
-    setLighting(mode) { lighting = LIGHTING[mode] ? mode : 'day'; applyLighting(); },
+    setLighting(mode) { lighting = LIGHTING[mode] ? mode : 'day'; applyLighting(); invalidate(); },
     setQuality(q) {
       quality = q === 'low' ? 'low' : 'high';
       if (QUALITY !== quality) { QUALITY = quality; fmats.clear(); roomKey = ''; if (design) render(design, selected); }
-      applyLighting(); resize();
+      applyLighting(); resize(); invalidate();
     },
     snapshot() { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
     stop() { running = false; },

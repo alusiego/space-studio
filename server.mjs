@@ -2,7 +2,7 @@
 // Designs are saved as JSON files in DATA_DIR. Anyone with the link can view a design;
 // only someone with its edit key (kept in their browser) can change it.
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -322,6 +322,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     return send(res, 404, { error: 'Not found.' });
   }
 
+  const fileCache = new Map();
   async function serveFile(req, res, path) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
     let rel = decodeURIComponent(path);
@@ -330,10 +331,21 @@ export function createApp({ dataDir = process.env.DATA_DIR || join(ROOT, 'data')
     const file = resolve(PUBLIC, '.' + normalize(rel));
     if (!file.startsWith(PUBLIC + '/') && file !== PUBLIC) return send(res, 404, 'Not found', 'text/plain');
     try {
-      const data = await readFile(file);
+      // Files are kept in memory with a fingerprint (ETag). A browser that already has the file gets a tiny
+      // "304 not changed" instead of the whole file again. The 3D library rarely changes, so it may be kept a week.
+      const st = await stat(file);
+      if (!st.isFile()) throw new Error('not a file');
+      let hit = fileCache.get(file);
+      if (!hit || hit.mtime !== st.mtimeMs || hit.size !== st.size) {
+        const data = await readFile(file);
+        hit = { data, mtime: st.mtimeMs, size: st.size, etag: `"${createHash('sha1').update(data).digest('base64url').slice(0, 22)}"` };
+        if (data.length <= 4 * 1024 * 1024) fileCache.set(file, hit);
+      }
       const type = TYPES[extname(file)] || 'application/octet-stream';
-      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': 'no-cache' }));
-      res.end(req.method === 'HEAD' ? undefined : data);
+      const cache = rel.startsWith('/vendor/') ? 'public, max-age=604800' : 'no-cache';
+      if (req.headers['if-none-match'] === hit.etag) { res.writeHead(304, headers({ ETag: hit.etag, 'Cache-Control': cache })); return res.end(); }
+      res.writeHead(200, headers({ 'Content-Type': type, 'Cache-Control': cache, ETag: hit.etag }));
+      res.end(req.method === 'HEAD' ? undefined : hit.data);
     } catch {
       const page = await readFile(join(PUBLIC, '404.html')).catch(() => 'Not found');
       send(res, 404, page, 'text/html; charset=utf-8');

@@ -29,32 +29,54 @@
   </header>
 
   <div class="workspace">
-    <aside class="panel left" aria-label="Room and furniture">
-      <section>
-        <h2>Room</h2>
+    <aside class="panel left" aria-label="Add, room and style">
+      <div class="ptabs" role="tablist" aria-label="Tools">
+        <button type="button" role="tab" id="tab-add" data-ptab="add" aria-selected="true" aria-controls="pane-add">＋ Add</button>
+        <button type="button" role="tab" id="tab-room" data-ptab="room" aria-selected="false" aria-controls="pane-room" tabindex="-1">Room</button>
+        <button type="button" role="tab" id="tab-style" data-ptab="style" aria-selected="false" aria-controls="pane-style" tabindex="-1">Style</button>
+      </div>
+
+      <section class="pane" id="pane-add" role="tabpanel" aria-labelledby="tab-add">
+        <h2>Add to your room</h2>
+        <ol class="pick-steps">
+          <li><label class="field"><span class="step-n">1</span> What kind of thing?<select id="pick-group"></select></label></li>
+          <li><label class="field"><span class="step-n">2</span> Which one?<select id="pick-item"></select></label></li>
+          <li id="pick-finish-step"><label class="field"><span class="step-n">3</span> Wood or finish<select id="pick-finish"></select></label></li>
+        </ol>
+        <div class="pick-card" id="pick-card" aria-live="polite"></div>
+        <button type="button" class="btn primary pick-add" id="pick-add">Add to plan</button>
+        <div class="search-box">
+          <label class="sr-only" for="search">Search everything</label>
+          <input class="search" id="search" type="search" placeholder="Or search everything, e.g. sink">
+          <div class="catalog" id="catalog"></div>
+        </div>
+      </section>
+
+      <section class="pane" id="pane-room" role="tabpanel" aria-labelledby="tab-room" hidden>
+        <h2>Room size</h2>
         <div class="fields">
           <label class="field">Width<input id="room-w" type="number" min="100" max="2000" step="10" inputmode="numeric"></label>
           <label class="field">Depth<input id="room-d" type="number" min="100" max="2000" step="10" inputmode="numeric"></label>
           <label class="field">Height<input id="room-h" type="number" min="200" max="600" step="10" inputmode="numeric"></label>
         </div>
         <p class="muted" id="unit-note" style="margin-top:6px;font-size:.78rem">All sizes in centimetres.</p>
-        <div class="row" style="margin-top:10px">
-          <label class="field">Walls<input id="wall-color" type="color"></label>
+        <h2 class="sub">Walls and floor</h2>
+        <div class="row">
+          <label class="field">Wall colour<input id="wall-color" type="color"></label>
           <label class="field">Floor<select id="floor"></select></label>
         </div>
-        <div class="row finishes-row" style="margin-top:10px">
+      </section>
+
+      <section class="pane" id="pane-style" role="tabpanel" aria-labelledby="tab-style" hidden>
+        <h2>Whole-room style</h2>
+        <p class="muted pane-note">These set the look for everything. To change one item, click it and pick its own finish.</p>
+        <div class="finishes-row">
           <label class="field">Worktop<select id="fin-worktop"></select></label>
           <label class="field">Handles &amp; taps<select id="fin-handles"></select></label>
           <label class="field">Backsplash tile<select id="fin-backsplash"></select></label>
           <label class="field">Appliances<select id="fin-appliances"></select></label>
         </div>
         <fieldset class="extras" id="extras"><legend>Extras (optional)</legend></fieldset>
-      </section>
-      <section>
-        <h2>Add furniture</h2>
-        <label class="sr-only" for="search">Search furniture</label>
-        <input class="search" id="search" type="search" placeholder="Search, e.g. sink">
-        <div class="catalog" id="catalog"></div>
       </section>
     </aside>
 
@@ -72,7 +94,7 @@
         <span class="hint">Drag to move · R to turn · Delete to remove</span>
       </div>
       <div class="views" id="views" data-mode="split">
-        <div class="plan" id="plan"><span class="view-label">Floor plan</span><p class="empty-hint" id="empty-hint">Pick furniture on the left to add it.</p></div>
+        <div class="plan" id="plan"><span class="view-label">Floor plan</span><p class="empty-hint" id="empty-hint">Use “Add” on the left: pick a kind, pick one, press Add to plan.</p></div>
         <div class="view3d" id="view3d"><span class="view-label">3D</span></div>
       </div>
     </main>
@@ -80,18 +102,18 @@
     <aside class="panel right" aria-label="Details">
       <section class="selected-box" id="selected"></section>
       <section>
-        <div class="checks-head"><h2>Design checks</h2><button type="button" class="btn small" id="fix-all" hidden title="Close small gaps, line things up and fix safe problems automatically">Tidy up</button></div>
+        <div class="checks-head"><h2>Design checks <span class="count" id="checks-count"></span></h2><button type="button" class="btn small" id="fix-all" hidden title="Close small gaps, line things up and fix safe problems automatically">Tidy up</button></div>
         <ul class="checks" id="checks"></ul>
       </section>
       <section class="electric-box" id="electric-box" hidden>
         <h2>Electrical plan</h2>
         <div id="electric"></div>
       </section>
-      <section class="estimate">
-        <h2>Estimate</h2>
+      <details class="estimate" id="estimate-box">
+        <summary><h2>Estimate <span class="count" id="est-total"></span></h2></summary>
         <div id="estimate"></div>
         <p class="note">Rough guide prices in USD, before delivery and fitting.</p>
-      </section>
+      </details>
     </aside>
   </div>
 </div>
