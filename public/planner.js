@@ -582,6 +582,7 @@ $('photo-real').onclick = async () => {
         $('photo-status').textContent = `Tracing real light… ${pct}% (${secs} s). It gets sharper as it goes; press “Use it now” any time.`;
       },
       onPreview: (url) => { $('photo-img').src = url; },
+      onStage: (text) => { $('photo-status').textContent = text; },
     });
     $('photo-img').src = photoUrl;
     $('photo-fill').style.width = '100%';

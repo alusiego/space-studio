@@ -820,7 +820,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   // ---------- Photo mode: real light, traced ray by ray (path tracing) on the person's own graphics card ----------
   // The same scene, the same sizes and finishes: only the light is calculated the way it really behaves, so the
   // picture gets sharper every frame. Nothing is sent anywhere. The library loads only when someone asks for a photo.
-  async function takePhoto({ samples = 400, maxMs = 120000, onProgress = () => {}, onPreview = () => {} } = {}) {
+  async function takePhoto({ samples = 400, maxMs = 120000, onProgress = () => {}, onPreview = () => {}, onStage = () => {} } = {}) {
     if (photoing) throw new Error('A photo is already being made.');
     const gl = renderer.getContext();
     if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error("This device can't make real-light photos (it needs WebGL 2). Try a computer, or use Quick picture.");
@@ -845,13 +845,22 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
       if (saved.sel) { selected = saved.sel; render(design, selected); }
       photoing = null; wake = Math.max(wake, 2);
     };
+    // Let the page paint each message before the heavy steps, so it never looks frozen.
+    const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     try {
+      onStage('Measuring your room for the light engine…');
+      await nextFrame();
+      if (job.cancelled) { finish(); const e = new Error('Photo stopped.'); e.cancelled = true; throw e; }
       tracer = new WebGLPathTracer(renderer);
       tracer.tiles.set(2, 2);
       tracer.renderDelay = 0; tracer.fadeDuration = 0; tracer.minSamples = 1;
+      tracer.dynamicLowRes = false; // one shader to prepare instead of two
       tracer.filterGlossyFactor = .5;
       tracer.setScene(scene, camera);
-    } catch (e) { finish(); throw new Error("Couldn't start the photo on this device. Try Quick picture."); }
+      onStage('Warming up your graphics card. The first photo on a device can take up to a minute; after that it starts fast.');
+      await nextFrame();
+      if (job.cancelled) { finish(); const e = new Error('Photo stopped.'); e.cancelled = true; throw e; }
+    } catch (e) { if (e.cancelled) throw e; finish(); throw new Error("Couldn't start the photo on this device. Try Quick picture."); }
     const t0 = performance.now();
     let lastPreview = 0;
     return new Promise((resolve, reject) => {

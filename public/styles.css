@@ -567,3 +567,7 @@ dialog.photo-dialog { width: min(880px, calc(100vw - 24px)); }
 .photo-note { margin: 10px 0 0; font-size: .78rem; }
 @media (max-width: 560px) { .photo-choices { grid-template-columns: 1fr; } }
 :root[data-theme="dark"] .photo-choice { background: rgba(255,255,255,.04); }
+.photo-frame { position: relative; border-radius: 12px; background: #111; min-height: 160px; overflow: hidden; }
+.photo-frame img:not([src]) { visibility: hidden; }
+.photo-frame img[src] + .photo-wait { display: none; }
+.photo-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #bbb; font-size: .9rem; padding: 12px; text-align: center; }

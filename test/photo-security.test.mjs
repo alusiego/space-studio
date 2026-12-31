@@ -114,3 +114,15 @@ test('P24. The selection glow is hidden in the photo and comes back after', () =
   assert.match(v, /if \(selected\) \{ selected = null; render\(design, null\); \}/);
   assert.match(v, /if \(saved\.sel\) \{ selected = saved\.sel; render\(design, selected\); \}/);
 });
+test('P25. The dialog says what is happening at each slow step (never looks frozen)', () => {
+  const v = src('view3d.js');
+  assert.match(v, /onStage\('Measuring your room/);
+  assert.match(v, /onStage\('Warming up your graphics card/);
+  assert.match(v, /await nextFrame\(\);/);
+});
+test('P26. No broken-image icon before the first preview', () => {
+  assert.match(src('styles.css'), /\.photo-frame img:not\(\[src\]\) \{ visibility: hidden; \}/);
+});
+test('P27. Stopping during the warm-up really stops (no photo starts afterwards)', () => {
+  assert.equal((src('view3d.js').match(/if \(job\.cancelled\) \{ finish\(\); const e = new Error\('Photo stopped\.'\)/g) || []).length >= 2, true);
+});
