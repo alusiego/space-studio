@@ -6,9 +6,9 @@ import { ROOMS } from './catalog.js';
 /** Shapes the 2D plan and 3D view know how to draw. */
 export const SHAPES = ['cabinet', 'drawers', 'sink', 'appliance', 'range', 'oven', 'microwave', 'island', 'stool',
   'bathtub', 'shower', 'toilet', 'vanity', 'mirror', 'rail', 'crib', 'armchair', 'shelf', 'rug', 'desk', 'chair',
-  'bookcase', 'sofa', 'plant', 'lamp', 'hood', 'hood-island', 'glass-cabinet', 'wine', 'aquarium', 'aquarium-low'];
+  'bookcase', 'sofa', 'plant', 'lamp', 'hood', 'hood-island', 'glass-cabinet', 'wine', 'aquarium', 'aquarium-low', 'heater'];
 export const CATEGORIES = { cabinets: 'Cabinets', appliances: 'Appliances', fixtures: 'Fixtures', furniture: 'Furniture', storage: 'Storage', lighting: 'Lighting', decor: 'Decor' };
-export const ROLES = { '': 'Nothing special', sink: 'Kitchen sink', stove: 'Cooker / oven', fridge: 'Fridge', toilet: 'Toilet', basin: 'Washbasin', crib: 'Crib', desk: 'Desk', 'wall-shelf': 'Wall shelf', hood: 'Extractor hood', aquarium: 'Aquarium' };
+export const ROLES = { '': 'Nothing special', sink: 'Kitchen sink', stove: 'Cooker / oven', fridge: 'Fridge', toilet: 'Toilet', basin: 'Washbasin', crib: 'Crib', desk: 'Desk', 'wall-shelf': 'Wall shelf', hood: 'Extractor hood', aquarium: 'Aquarium', heater: 'Heater' };
 export const MOUNTS = { floor: 'Stands on the floor', wall: 'Against / on a wall', worktop: 'Sits on a worktop' };
 export const AVAILABILITY = { 'in-stock': 'In stock', 'made-to-order': 'Made to order', 'pre-order': 'Pre-order', discontinued: 'Discontinued' };
 export const NEEDS = { electric: 'Electric socket', water: 'Water supply', drain: 'Drain', gas: 'Gas', vent: 'Vent / extraction' };

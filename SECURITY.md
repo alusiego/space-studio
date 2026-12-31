@@ -81,6 +81,13 @@ pretending to be special units, many hoods or aquariums at once (speed), hoods h
 low over a hob, keyword tricks in JAY descriptions, page code in descriptions, open-door state never saved,
 and caps on the number of lights so a big design can't overload a visitor's graphics card.
 
+### Electrical planner (`test/electrical-security.test.mjs`, 20 tests)
+
+Spreadsheet formula injection in the electrician's CSV (`=`, `+`, `-`, `@` at the start of a cell, from design
+names or custom product names), line breaks and quotes in cells, huge designs (points are capped at 400),
+broken positions and rotations, unknown items, markup in names, phantom circuits, products claiming special
+volts or amps, and a check that every plan says a licensed electrician must do the work.
+
 ## Social engineering (tricking people instead of computers)
 
 Code can't stop every trick, so these are our rules:

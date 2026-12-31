@@ -9,6 +9,7 @@
 //           Tall units (pantry, fridge) are in both layers.
 import { spec, footprint, place, addItem, frontZone } from './design.js';
 import { itemsFor } from './catalog.js';
+import { heaterClearance } from './electrical.js';
 
 export const SNAP_DISTANCE = 12;   // cm: how close an edge must be before it clicks into place
 const SMALL_GAP = 15;              // cm: gaps smaller than this look like mistakes
@@ -434,6 +435,13 @@ export function fitChecks(design, fmt = CM) {
   for (const door of design.items.filter(i => i.ref === 'door')) {
     const swing = frontZone(design, door, 90);
     for (const z of swingers) if (rectsTouch(swing, z.zone)) out.push({ level: 'problem', kind: 'doors', text: `The room door swings into the ${lc(z.s)} door. Move one of them.`, items: [door.uid, z.it.uid] });
+  }
+
+  // Heaters: 3 ft (about 90 cm) clear of anything that can burn (NFPA), including beds, cribs, sofas and rugs.
+  for (const ht of design.items.filter(i => spec(design, i)?.role === 'heater')) {
+    for (const c of heaterClearance(design, ht)) {
+      out.push({ level: 'problem', kind: 'heater', text: `The ${lc(c.s)} is too close to the ${lc(c.heater)}: keep anything that can burn at least ${fmt(90)} away (fire risk).`, items: [ht.uid, c.it.uid] });
+    }
   }
 
   // Aquariums: away from cooker heat and grease, out of direct sun (algae, overheating).

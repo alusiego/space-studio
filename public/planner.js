@@ -8,6 +8,7 @@ import { generate, EXAMPLES } from './jay.js';
 import { snapItem, applyFix, autoFix } from './fit.js';
 import { toItem } from './product.js';
 import { FINISHES, SLOTS, EXTRAS, finishMenu } from './materials.js';
+import { electricalPlan, electricalCsv } from './electrical.js';
 import { api, whoAmI } from './api.js';
 
 const S = getSettings();
@@ -31,6 +32,7 @@ let dirty = false;
 let lastProblems = new Set();
 let lastChecks = [];
 let guides = [];
+let showElectric = false;
 const L = n => len(n, S);
 const past = [], future = [];
 
@@ -104,7 +106,9 @@ function renderAll({ quick = false } = {}) {
   const list = checks(design, L);
   lastChecks = list;
   lastProblems = new Set(list.filter(c => c.level === 'problem').flatMap(c => c.items));
-  plan.render(design, selected, lastProblems, guides);
+  const elec = showElectric ? electricalPlan(design) : null;
+  plan.render(design, selected, lastProblems, guides, elec);
+  if (elec && !quick) renderElectric(elec);
   view?.render(design, selected);
   $('empty-hint').hidden = design.items.length > 0;
   if (quick) return;
@@ -297,6 +301,9 @@ $('floor').addEventListener('change', e => { const b = snapshot(); design.floor 
 const menuHtml = (menu, cur, auto) => `<option value="">${esc(auto)}</option>` + Object.entries(menu).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([id, label]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>`).join('');
 function renderFinishSlots() {
   const ex = design.extras || {};
+  // Backsplash and appliance finishes only mean something in a kitchen.
+  for (const slot of ['backsplash', 'appliances']) $(`fin-${slot}`).closest('label').hidden = design.roomType !== 'kitchen';
+  $('fin-worktop').closest('label').firstChild.textContent = design.roomType === 'bathroom' ? 'Vanity top' : 'Worktop';
   $('extras').hidden = design.roomType !== 'kitchen';
   $('extras').innerHTML = '<legend>Extras (optional)</legend>' + Object.entries(EXTRAS).map(([k, label]) => `<label class="check"><input type="checkbox" data-extra="${esc(k)}" ${ex[k] ? 'checked' : ''}> ${esc(label)}</label>`).join('');
   const f = design.finishes || {};
@@ -459,6 +466,33 @@ $('mark-point').onclick = async () => {
 };
 
 // ---------- Lighting ----------
+$('show-electric').addEventListener('click', e => {
+  showElectric = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(showElectric));
+  $('electric-box').hidden = !showElectric;
+  if (showElectric && document.querySelector('.view-tabs button[data-mode="3d"][aria-pressed="true"]')) document.querySelector('.view-tabs button[data-mode="split"]')?.click();
+  renderAll();
+});
+function renderElectric(p) {
+  const yes = v => (v ? '✓' : '');
+  $('electric').innerHTML = `
+    <p class="meta">Based on the ${esc(p.code)} (US). A planning guide: a licensed electrician does the wiring, with a permit.</p>
+    <table class="el-table"><thead><tr><th>Circuit</th><th>V</th><th>A</th><th title="Shock protection">GFCI</th><th title="Arc-fault protection">AFCI</th><th title="Own circuit">Own</th></tr></thead><tbody>
+    ${p.circuits.map(c => `<tr title="${esc(c.note || '')}"><td>${esc(c.name)}</td><td>${esc(c.volts)}</td><td>${esc(c.amps)}</td><td>${yes(c.gfci)}</td><td>${yes(c.afci)}</td><td>${yes(c.dedicated)}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="meta">${[['socket', x => x.kind.startsWith('socket')], ['switch point', x => x.kind === 'switch'], ['light', x => x.kind === 'light'], ['hard-wired point', x => x.kind === 'hardwired']].map(([w, f]) => { const n = p.points.filter(f).length; return `${n} ${w}${n === 1 ? '' : 's'}`; }).join(' · ')}</p>
+    <ul class="el-notes">${p.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    <button class="btn small" id="el-download" type="button">Download list for the electrician (CSV)</button>
+    <p class="meta">Symbols on the plan: ◯ socket (G = GFCI), ▲ 240 V, ▢ hard-wired, ● switch, ⊗ light. Colour = circuit.</p>`;
+  $('el-download').onclick = () => {
+    const csv = electricalCsv(electricalPlan(design), L, design.name);
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'design'} - electrical.csv`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+}
 $('open-all').addEventListener('click', e => {
   const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
   e.currentTarget.setAttribute('aria-pressed', String(on));

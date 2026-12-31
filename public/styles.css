@@ -420,3 +420,16 @@ dialog.product-form .jay-body { max-height: 68vh; overflow: auto; }
 .panel fieldset.extras { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 8px; margin: 10px 0 0; display: grid; gap: 4px; }
 .panel fieldset.extras legend { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; padding: 0 4px; }
 .panel fieldset.extras .check { display: flex; gap: 6px; align-items: center; font-size: .84rem; }
+
+/* Electrical layer */
+.plan .el-t { font-size: 6.5px; font-weight: 800; fill: #fff; pointer-events: none; }
+.plan .el-g { font-size: 8px; font-weight: 800; }
+.plan .electric g { cursor: help; }
+.el-table { width: 100%; border-collapse: collapse; font-size: .8rem; margin: 6px 0; }
+.el-table th, .el-table td { text-align: left; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+.el-table td:nth-child(n+2), .el-table th:nth-child(n+2) { text-align: center; width: 34px; }
+.el-notes { margin: 6px 0; padding-left: 18px; font-size: .8rem; color: var(--muted); display: grid; gap: 4px; }
+#show-electric[aria-pressed="true"], #open-all[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.view-tabs { flex-wrap: wrap; }
+.view-tabs button, .view-tabs .btn { white-space: nowrap; }
+@media (max-width: 1600px) { .view-tabs .hint { display: none; } }

@@ -353,6 +353,13 @@ function build(s, color, it = {}, room = {}) {
       box(g, w + 6, 3, 12, 0, -3, 6, mat('#f2f2f2'));
       break;
     }
+    case 'heater': {
+      // Slim wall panel heater with a grille along the top.
+      box(g, w, h, d, 0, 0, 0, body);
+      for (let x = -w / 2 + 6; x < w / 2 - 4; x += 4) box(g, 1.2, 1, d * .6, x, h - 6, 0, mat('#9aa0a6'));
+      box(g, 6, 3, 1, w / 2 - 8, h * .2, d / 2, mat('#30343a'));
+      break;
+    }
     case 'hood': {
       // Chimney hood: a tapered canopy with lights underneath, and a chimney up to the ceiling.
       const ch = 14, chimney = Math.max(10, (room.h || 260) - (s.lift || 0) - ch - 10);

@@ -24,7 +24,7 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd, labels = true, u
     return pt.matrixTransform(svg.getScreenCTM().inverse());
   }
 
-  function render(d, sel, bad, guides = []) {
+  function render(d, sel, bad, guides = [], electric = null) {
     design = d; selected = sel; problems = bad || new Set();
     const { w: W, d: D } = d.room;
     svg.setAttribute('viewBox', `${-MARGIN} ${-MARGIN} ${W + MARGIN * 2} ${D + MARGIN * 2}`);
@@ -43,7 +43,26 @@ export function createPlan(host, { onSelect, onMove, onMoveEnd, labels = true, u
       <text class="dim" x="${-WALL - 12}" y="${D / 2}" text-anchor="middle" transform="rotate(-90 ${-WALL - 12} ${D / 2})">${len(D, { units })}</text>
       ${zones}
       ${items}
-      ${guides.map(g => `<line class="guide" x1="${+g.x1}" y1="${+g.y1}" x2="${+g.x2}" y2="${+g.y2}"/>`).join('')}`;
+      ${guides.map(g => `<line class="guide" x1="${+g.x1}" y1="${+g.y1}" x2="${+g.x2}" y2="${+g.y2}"/>`).join('')}
+      ${electric ? electricSvg(d, electric) : ''}`;
+  }
+
+  /** Electrical symbols: sockets, 240 V sockets, hard-wired points, switches and lights, coloured by circuit. */
+  function electricSvg(d, plan) {
+    const colors = ['#b8923a', '#2f6fb3', '#2e8b57', '#c0392b', '#7d3c98', '#d35400', '#16a085', '#5d6d7e', '#a93226', '#1f618d'];
+    const color = Object.fromEntries(plan.circuits.map((c, i) => [c.id, colors[i % colors.length]]));
+    const into = { 0: [0, 1], 180: [0, -1], 90: [1, 0], 270: [-1, 0] };
+    return '<g class="electric">' + plan.points.map(p => {
+      const [dx, dy] = p.wall == null ? [0, 0] : into[p.wall] || [0, 0];
+      const x = +p.x + dx * 7, y = +p.y + dy * 7, c = color[p.circuit] || '#444';
+      const tip = `<title>${esc(p.label)} · ${esc(p.circuit)}</title>`;
+      if (p.kind === 'light') return `<g>${tip}<circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="${c}" stroke-width="1.6"/><path d="M${x - 5} ${y - 5}L${x + 5} ${y + 5}M${x + 5} ${y - 5}L${x - 5} ${y + 5}" stroke="${c}" stroke-width="1.4"/></g>`;
+      if (p.kind === 'switch') return `<g>${tip}<circle cx="${x}" cy="${y}" r="6" fill="${c}"/><text x="${x}" y="${y + 3}" text-anchor="middle" class="el-t">S</text></g>`;
+      if (p.kind === 'hardwired') return `<g>${tip}<rect x="${x - 5}" y="${y - 5}" width="10" height="10" fill="#fff" stroke="${c}" stroke-width="1.8"/><text x="${x}" y="${y + 3}" text-anchor="middle" class="el-t" fill="${c}">H</text></g>`;
+      if (p.kind === 'socket240') return `<g>${tip}<path d="M${x} ${y - 7}L${x + 7} ${y + 5}L${x - 7} ${y + 5}Z" fill="${c}"/><text x="${x}" y="${y + 3.5}" text-anchor="middle" class="el-t">240</text></g>`;
+      const g = /GFCI/.test(p.label) || plan.circuits.find(k => k.id === p.circuit)?.gfci;
+      return `<g>${tip}<circle cx="${x}" cy="${y}" r="5.5" fill="#fff" stroke="${c}" stroke-width="1.8"/><path d="M${x - 2} ${y - 2.5}v5M${x + 2} ${y - 2.5}v5" stroke="${c}" stroke-width="1.3"/>${g ? `<text x="${x + 8}" y="${y - 5}" class="el-g" fill="${c}">G</text>` : ''}</g>`;
+    }).join('') + '</g>';
   }
 
   function floorTint(d) {
