@@ -21,7 +21,7 @@
       <button class="btn ghost small" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
     </div>
     <button class="btn small jay-btn" id="jay-open" title="Describe a room and JAY designs it (J)"><span class="jayball" data-state="idle" style="--s:18px" aria-hidden="true"><span class="jay-hop"><span class="jay-ball"><span class="jay-seams"></span><span class="jay-shine"></span></span></span><span class="jay-shadow"></span></span>Ask JAY</button>
-    <button class="btn small" id="picture" title="Download a picture of the 3D view">Picture</button>
+    <button class="btn small" id="picture" title="Make a real-light photo of the 3D view">📷 Photo</button>
     <button class="btn small" id="restore" hidden title="Go back to an earlier save">Restore</button>
     <button class="btn small" id="share">Share</button>
     <button class="btn primary small" id="save">Save</button>
@@ -137,6 +137,28 @@
     <div class="jay-head"><div><h2>Restore points</h2><p>Every save is kept. Pick one to go back to it; your current version stays in the list.</p></div></div>
     <div class="jay-body"><ul class="restore-list" id="restore-list"></ul></div>
     <div class="jay-actions" style="padding:0 18px 18px"><button class="btn" type="button" id="mark-point">Save a named restore point</button><button class="btn primary" value="close">Close</button></div>
+  </form>
+</dialog>
+<dialog class="jay photo-dialog" id="photo-dialog" aria-labelledby="photo-title">
+  <form method="dialog">
+    <div class="jay-head"><div><h2 id="photo-title">Photo of your room</h2><p id="photo-lead">Pick how to take it. Both use exactly what you designed: sizes, finishes and lighting.</p></div></div>
+    <div class="jay-body">
+      <div class="photo-choices" id="photo-choices">
+        <button type="button" class="photo-choice" id="photo-real"><strong>Real-light photo</strong><span>Light bounces like in real life: soft shadows, reflections, glow. Takes about 30 to 90 seconds on a laptop.</span></button>
+        <button type="button" class="photo-choice" id="photo-quick"><strong>Quick picture</strong><span>Instant snapshot of the 3D view as it is now.</span></button>
+      </div>
+      <div class="photo-stage" id="photo-stage" hidden>
+        <img id="photo-img" alt="Your room, being rendered">
+        <div class="photo-bar" role="progressbar" aria-label="Photo progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="photo-bar"><span id="photo-fill"></span></div>
+        <p class="meta" id="photo-status" aria-live="polite">Starting…</p>
+      </div>
+      <p class="meta photo-note">Made on your own device: nothing is uploaded. Turn the 3D view first to choose the angle, and pick a lighting mood (day, golden hour, night…).</p>
+      <div class="jay-actions">
+        <button type="button" class="btn" id="photo-close">Close</button>
+        <button type="button" class="btn" id="photo-keep" hidden>Use it now</button>
+        <button type="button" class="btn primary" id="photo-download" hidden>Download photo</button>
+      </div>
+    </div>
   </form>
 </dialog>
 <div class="toast" id="toast" role="status"></div>

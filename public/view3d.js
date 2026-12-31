@@ -5,6 +5,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { spec, footprint, place } from './design.js';
 import { FLOORS } from './catalog.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { cleanFireflies } from './photo-clean.js';
 import { FINISHES, FLOOR_FINISHES, kelvin } from './materials.js';
 import { finishTexture, floorTexture } from './textures.js';
 
@@ -778,6 +779,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   // Draw only when something changed: the camera moved, a door is opening, fish are swimming, or the design
   // changed. A still picture costs nothing, so the page stays fast and phones and laptops stay cool.
   let fishTanks = false;
+  let photoing = null; // the photo being made, if any (declared before the draw loop uses it)
   const reduceMotion = () => document.documentElement.dataset.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
   let running = true, wake = 3, onScreen = true;
   const invalidate = () => { wake = Math.max(wake, 2); };
@@ -789,7 +791,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   (function loop() {
     if (!running) return;
     requestAnimationFrame(loop);
-    if (document.hidden || !onScreen) return;
+    if (document.hidden || !onScreen || photoing) return;
     const moving = controls.update();
     const now = performance.now() / 1000;
     let busy = moving;
@@ -815,8 +817,70 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     renderer.render(scene, camera);
   })();
 
+  // ---------- Photo mode: real light, traced ray by ray (path tracing) on the person's own graphics card ----------
+  // The same scene, the same sizes and finishes: only the light is calculated the way it really behaves, so the
+  // picture gets sharper every frame. Nothing is sent anywhere. The library loads only when someone asks for a photo.
+  async function takePhoto({ samples = 400, maxMs = 120000, onProgress = () => {}, onPreview = () => {} } = {}) {
+    if (photoing) throw new Error('A photo is already being made.');
+    const gl = renderer.getContext();
+    if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error("This device can't make real-light photos (it needs WebGL 2). Try a computer, or use Quick picture.");
+    samples = Math.min(2000, Math.max(16, Math.round(Number(samples) || 400)));
+    maxMs = Math.min(300000, Math.max(5000, Number(maxMs) || 120000));
+    const job = { cancelled: false, finishNow: false };
+    photoing = job;
+    const { WebGLPathTracer, GradientEquirectTexture } = await import('./vendor/pathtracer.js');
+    const L = LIGHTING[lighting] || LIGHTING.day;
+    const saved = { env: scene.environment, envI: scene.environmentIntensity, ctrl: controls.enabled, sel: selected };
+    if (selected) { selected = null; render(design, null); } // no selection glow in the photo
+    const sky = new GradientEquirectTexture();
+    sky.topColor.set(L.sky[0]); sky.bottomColor.set(L.sky[1]); sky.update();
+    scene.environment = sky;
+    scene.environmentIntensity = L.sky[2] + L.env * .6;
+    controls.enabled = false;
+    let tracer = null;
+    const finish = () => {
+      try { tracer?.dispose(); } catch { /* ignore */ }
+      sky.dispose();
+      scene.environment = saved.env; scene.environmentIntensity = saved.envI; controls.enabled = saved.ctrl;
+      if (saved.sel) { selected = saved.sel; render(design, selected); }
+      photoing = null; wake = Math.max(wake, 2);
+    };
+    try {
+      tracer = new WebGLPathTracer(renderer);
+      tracer.tiles.set(2, 2);
+      tracer.renderDelay = 0; tracer.fadeDuration = 0; tracer.minSamples = 1;
+      tracer.filterGlossyFactor = .5;
+      tracer.setScene(scene, camera);
+    } catch (e) { finish(); throw new Error("Couldn't start the photo on this device. Try Quick picture."); }
+    const t0 = performance.now();
+    let lastPreview = 0;
+    return new Promise((resolve, reject) => {
+      const step = () => {
+        if (job.cancelled) { finish(); const e = new Error('Photo stopped.'); e.cancelled = true; return reject(e); }
+        try { tracer.renderSample(); } catch (e) { finish(); return reject(new Error("The photo stopped: this device ran out of graphics memory. Try Quick picture.")); }
+        const n = tracer.samples, t = performance.now();
+        onProgress(Math.min(1, n / samples), n);
+        if (t - lastPreview > 900) { lastPreview = t; onPreview(renderer.domElement.toDataURL('image/jpeg', .8)); }
+        if (n >= samples || job.finishNow || t - t0 > maxMs) {
+          let url;
+          // Fewer rays traced (slow device, or stopped early) means more grain, so smooth more.
+          try { url = cleanFireflies(renderer.domElement, 3, n >= samples * .75 ? 0 : Math.min(.6, 1 - n / samples)); } catch { url = renderer.domElement.toDataURL('image/png'); }
+          finish();
+          return resolve(url);
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
   return {
-    render(d, sel) { render(d, sel); fishTanks = false; itemsGroup.traverse(o => { if (o.userData.fish) fishTanks = true; }); invalidate(); },
+    /** Real-light photo. Returns a PNG data URL. stopPhoto() cancels, finishPhoto() keeps it as it is now. */
+    photo: takePhoto,
+    stopPhoto() { if (photoing) photoing.cancelled = true; },
+    finishPhoto() { if (photoing) photoing.finishNow = true; },
+    isPhotoing: () => !!photoing,
+    render(d, sel) { if (photoing) photoing.cancelled = true; render(d, sel); fishTanks = false; itemsGroup.traverse(o => { if (o.userData.fish) fishTanks = true; }); invalidate(); },
     resize() { resize(); invalidate(); },
     resetCamera: frame,
     /** Open or close one item's doors and drawers (animated). */

@@ -554,3 +554,16 @@ dialog.product-form .jay-body { max-height: 68vh; overflow: auto; }
   .site-header .brand-name { font-size: .95rem; }
   .eyebrow { letter-spacing: .06em; }
 }
+
+/* ---------- Photo dialog ---------- */
+dialog.photo-dialog { width: min(880px, calc(100vw - 24px)); }
+.photo-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.photo-choice { display: grid; gap: 4px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; font: inherit; }
+.photo-choice:hover, .photo-choice:focus-visible { border-color: var(--gold); background: #fffcf4; }
+.photo-choice span { color: var(--muted); font-size: .86rem; }
+.photo-stage img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; background: #111; min-height: 160px; }
+.photo-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 6px; }
+.photo-bar span { display: block; height: 100%; width: 0; background: var(--gold); transition: width .3s; }
+.photo-note { margin: 10px 0 0; font-size: .78rem; }
+@media (max-width: 560px) { .photo-choices { grid-template-columns: 1fr; } }
+:root[data-theme="dark"] .photo-choice { background: rgba(255,255,255,.04); }

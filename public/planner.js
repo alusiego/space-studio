@@ -543,11 +543,64 @@ $('share').onclick = async () => {
   catch { prompt('Copy this link:', url); }
 };
 
+// ---------- Photo: quick snapshot, or a real-light (path-traced) photo made on this device ----------
+const photoDlg = $('photo-dialog');
+let photoUrl = '';
+const photoName = () => `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'my-next-space-studio'}`;
+function photoReset() {
+  photoUrl = '';
+  $('photo-choices').hidden = false; $('photo-stage').hidden = true;
+  $('photo-keep').hidden = true; $('photo-download').hidden = true;
+  $('photo-close').textContent = 'Close';
+  $('photo-fill').style.width = '0%'; $('photo-bar').setAttribute('aria-valuenow', '0');
+  $('photo-img').removeAttribute('src');
+}
 $('picture').onclick = () => {
   if (!view) { toast('3D is not ready yet.'); return; }
+  photoReset();
+  photoDlg.showModal();
+};
+$('photo-quick').onclick = () => {
+  photoUrl = view.snapshot();
+  $('photo-choices').hidden = true; $('photo-stage').hidden = false;
+  $('photo-img').src = photoUrl; $('photo-status').textContent = 'Quick picture ready.';
+  $('photo-fill').style.width = '100%';
+  $('photo-download').hidden = false;
+};
+$('photo-real').onclick = async () => {
+  $('photo-choices').hidden = true; $('photo-stage').hidden = false;
+  $('photo-keep').hidden = false; $('photo-close').textContent = 'Stop';
+  $('photo-status').textContent = 'Loading the light engine…';
+  const t0 = performance.now();
+  try {
+    photoUrl = await view.photo({
+      samples: S.quality === 'low' ? 150 : 400,
+      onProgress: (p) => {
+        const pct = Math.round(p * 100);
+        $('photo-fill').style.width = `${pct}%`; $('photo-bar').setAttribute('aria-valuenow', String(pct));
+        const secs = Math.round((performance.now() - t0) / 1000);
+        $('photo-status').textContent = `Tracing real light… ${pct}% (${secs} s). It gets sharper as it goes; press “Use it now” any time.`;
+      },
+      onPreview: (url) => { $('photo-img').src = url; },
+    });
+    $('photo-img').src = photoUrl;
+    $('photo-fill').style.width = '100%';
+    $('photo-status').textContent = 'Your photo is ready.';
+    $('photo-keep').hidden = true; $('photo-download').hidden = false; $('photo-close').textContent = 'Close';
+  } catch (err) {
+    $('photo-keep').hidden = true; $('photo-close').textContent = 'Close';
+    $('photo-status').textContent = err.cancelled ? 'Stopped. Nothing was saved.' : err.message;
+  }
+};
+$('photo-keep').onclick = () => view?.finishPhoto();
+$('photo-close').onclick = () => { if (view?.isPhotoing()) { view.stopPhoto(); return; } photoDlg.close(); };
+photoDlg.addEventListener('cancel', () => view?.stopPhoto());
+photoDlg.addEventListener('close', () => view?.stopPhoto());
+$('photo-download').onclick = () => {
+  if (!photoUrl.startsWith('data:image/')) return;
   const a = document.createElement('a');
-  a.href = view.snapshot();
-  a.download = `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'my-next-space-studio'}.png`;
+  a.href = photoUrl;
+  a.download = `${photoName()} photo.png`;
   a.click();
 };
 

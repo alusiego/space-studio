@@ -95,7 +95,7 @@ test('T15. Units sent to the worker are limited to cm or inches', () => {
 // ---- 3D drawing on demand ----
 test('T16. The 3D view rests when nothing moves, when hidden, or off screen', () => {
   const v = src('view3d.js');
-  assert.match(v, /if \(document\.hidden \|\| !onScreen\) return;/);
+  assert.match(v, /if \(document\.hidden \|\| !onScreen \|\| photoing\) return;/);
   assert.match(v, /if \(!busy && wake <= 0\) return;/);
 });
 test('T17. Fish stop swimming (and stop costing power) when reduced motion is on', () => {
