@@ -74,6 +74,13 @@ unknown floors, extra fields on items, products pretending to be special units, 
 (found by these tests and fixed), unknown lighting names (fixed: the lighting list has no hidden names),
 300-item designs, items far outside the room, and "move it out of the way" fixes that might push things outside the room.
 
+### Extras, hoods, aquariums and opening doors (`test/extras-security.test.mjs`, 21 tests)
+
+Unknown or hidden-name extras, extras that aren't simple on/off switches, fake backsplash finishes, products
+pretending to be special units, many hoods or aquariums at once (speed), hoods hidden inside cabinets, cabinets
+low over a hob, keyword tricks in JAY descriptions, page code in descriptions, open-door state never saved,
+and caps on the number of lights so a big design can't overload a visitor's graphics card.
+
 ## Social engineering (tricking people instead of computers)
 
 Code can't stop every trick, so these are our rules:

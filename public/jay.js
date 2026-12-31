@@ -13,15 +13,15 @@ const WORDS = {
 };
 
 const STYLES = [
-  { re: /\b(pink|blush)\b/, wall: '#f6e3e1', cabinet: '#e9c9c4', name: 'soft pink', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
-  { re: /\b(navy|blue)\b/, cabinet: '#34506b', name: 'blue', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
-  { re: /\b(green|sage|olive)\b/, cabinet: '#6f8f7a', name: 'sage green', finishes: { worktop: 'butcher-block', handles: 'brushed-brass' } },
-  { re: /\b(dark|moody|black|charcoal)\b/, wall: '#3a3f44', cabinet: '#2f3439', name: 'dark and moody', cabinetFinish: 'matte-paint', finishes: { worktop: 'black-granite', handles: 'matte-black', appliances: 'black-stainless' } },
-  { re: /\b(grey|gray|industrial|concrete)\b/, wall: '#e7e7e4', cabinet: '#8a9096', floor: 'polished-concrete', name: 'grey industrial', finishes: { worktop: 'concrete', handles: 'matte-black', appliances: 'stainless-brushed' } },
-  { re: /\b(luxury|luxurious|walnut|elegant)\b/, wall: '#ece6dd', cabinet: '#5b3f2c', floor: 'herringbone-oak', name: 'walnut luxury', cabinetFinish: 'walnut', finishes: { worktop: 'calacatta', handles: 'brass', appliances: 'stainless-brushed' } },
-  { re: /\b(scandi|scandinavian|nordic|minimal|minimalist)\b/, wall: '#f4f1ea', cabinet: '#f7f5f0', floor: 'ash-planks', name: 'Scandinavian', cabinetFinish: 'matte-paint', finishes: { worktop: 'oak-oiled', handles: 'brushed-nickel' } },
-  { re: /\b(warm|wood|wooden|rustic|cosy|cozy|farmhouse)\b/, wall: '#efe4d4', cabinet: '#a87c52', floor: 'oak', name: 'warm wood', cabinetFinish: 'white-oak', finishes: { worktop: 'white-quartz', handles: 'brushed-brass' } },
-  { re: /\b(bright|white|light|airy|clean)\b/, wall: '#f8f6f1', cabinet: '#ffffff', name: 'bright and airy', cabinetFinish: 'gloss-lacquer', finishes: { worktop: 'carrara', handles: 'chrome' } },
+  { re: /\b(pink|blush)\b/, wall: '#f6e3e1', cabinet: '#e9c9c4', name: 'soft pink', finishes: { worktop: 'white-quartz', handles: 'brushed-brass', backsplash: 'zellige-white' } },
+  { re: /\b(navy|blue)\b/, cabinet: '#34506b', name: 'blue', finishes: { worktop: 'white-quartz', handles: 'brushed-brass', backsplash: 'zellige-white' } },
+  { re: /\b(green|sage|olive)\b/, cabinet: '#6f8f7a', name: 'sage green', finishes: { worktop: 'butcher-block', handles: 'brushed-brass', backsplash: 'zellige-green' } },
+  { re: /\b(dark|moody|black|charcoal)\b/, wall: '#3a3f44', cabinet: '#2f3439', name: 'dark and moody', cabinetFinish: 'matte-paint', finishes: { worktop: 'black-granite', handles: 'matte-black', appliances: 'black-stainless', backsplash: 'subway-black' } },
+  { re: /\b(grey|gray|industrial|concrete)\b/, wall: '#e7e7e4', cabinet: '#8a9096', floor: 'polished-concrete', name: 'grey industrial', finishes: { worktop: 'concrete', handles: 'matte-black', appliances: 'stainless-brushed', backsplash: 'subway-white' } },
+  { re: /\b(luxury|luxurious|walnut|elegant)\b/, wall: '#ece6dd', cabinet: '#5b3f2c', floor: 'herringbone-oak', name: 'walnut luxury', cabinetFinish: 'walnut', finishes: { worktop: 'calacatta', handles: 'brass', appliances: 'stainless-brushed', backsplash: 'calacatta' } },
+  { re: /\b(scandi|scandinavian|nordic|minimal|minimalist)\b/, wall: '#f4f1ea', cabinet: '#f7f5f0', floor: 'ash-planks', name: 'Scandinavian', cabinetFinish: 'matte-paint', finishes: { worktop: 'oak-oiled', handles: 'brushed-nickel', backsplash: 'subway-white' } },
+  { re: /\b(warm|wood|wooden|rustic|cosy|cozy|farmhouse)\b/, wall: '#efe4d4', cabinet: '#a87c52', floor: 'oak', name: 'warm wood', cabinetFinish: 'white-oak', finishes: { worktop: 'white-quartz', handles: 'brushed-brass', backsplash: 'zellige-white' } },
+  { re: /\b(bright|white|light|airy|clean)\b/, wall: '#f8f6f1', cabinet: '#ffffff', name: 'bright and airy', cabinetFinish: 'gloss-lacquer', finishes: { worktop: 'carrara', handles: 'chrome', backsplash: 'zellige-white' } },
 ];
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
@@ -69,6 +69,12 @@ export function read(text) {
     plants: !/\bno plants?\b/.test(t),
     books: /\b(books?|bookcase|bookshelf|shelves|library)\b/.test(t) || !/\bno (books|shelves)\b/.test(t),
     window: !/\bno windows?\b/.test(t),
+    aquarium: /\b(aquarium|fish ?tank|fishes|fish)\b/.test(t),
+    backsplash: /\b(backsplash|splashback|tiles?|tiled|zellige|subway)\b/.test(t),
+    pendants: /\b(pendants?|pendant lights?|hanging lights?)\b/.test(t),
+    leds: /\b(led|leds|strip lights?|under.?cabinet light(ing|s)?|mood light(ing)?|ambient light(ing)?)\b/.test(t),
+    glass: /\bglass(-| )?(front|door|cabinets?|display)\b/.test(t),
+    wine: /\b(wine|wine cooler|wine fridge)\b/.test(t),
   };
   return { roomType, size, style, wants, budget, text: String(text || '').trim().slice(0, 500) };
 }
@@ -142,6 +148,36 @@ function placeOk(d, ref, spots, color, why) {
 }
 const along = (len, step = 20) => { const out = []; for (let a = 0; a <= len; a += step) out.push(a); return out; };
 
+/** A door where its swing hits nothing; in a very small room, suggest a sliding or pocket door instead. */
+function addDoor(d) {
+  const { w: W, d: D } = d.room;
+  const spots = [...along(W).reverse().map(x => ({ x, y: D })), ...along(D).reverse().map(y => ({ x: W, y })), ...along(D).reverse().map(y => ({ x: 0, y }))];
+  return placeOk(d, 'door', spots, null, "There's no wall where a normal door can swing open without hitting the kitchen, so I left the door off the plan. Use a sliding or pocket door here.");
+}
+
+/** Turn up to n plain 60 cm wall cabinets on the back wall into lit glass-front ones (styles that suit display). */
+function glassUppers(d, n) {
+  let done = 0;
+  for (const it of d.items) {
+    const to = { 'wall-60': 'wall-glass-60', 'wall-90': 'wall-glass-90' }[it.ref];
+    if (done >= n || !to || it.rot !== 0) continue;
+    it.ref = to; done++;
+  }
+}
+/** An aquarium where it gets no cooker heat or direct sun and blocks nothing (checked, not guessed). */
+function addAquarium(d, color) {
+  const { w: W, d: D } = d.room;
+  const ok = it => !checks(d).some(c => c.items.includes(it.uid) && (c.level === 'problem' || ['access', 'doors', 'aquarium'].includes(c.kind)));
+  const spots = [...along(D).map(y => ({ x: W, y })), ...along(W).map(x => ({ x, y: D })), ...along(D).map(y => ({ x: 0, y }))];
+  for (const spot of spots) {
+    const it = addItem(d, 'aquarium-120', spot);
+    if (ok(it)) return it;
+    d.items.pop();
+  }
+  d.notes.push('I left out the aquarium: every free wall was too close to the cooker, a window or a doorway.');
+  return null;
+}
+
 const LAYOUTS = {
   kitchen(d, b, color) {
     // An L-shaped kitchen laid out the way kitchen designers do it (NKBA guidelines):
@@ -156,6 +192,9 @@ const LAYOUTS = {
     const left = run(d, 90, ['corner-blind', 'range', D >= 300 ? 'base-60' : 'base-45', 'fridge'], 0, color);
     if (!left.placed.some(i => i.ref === 'fridge')) { d.items = d.items.filter(i => !left.placed.includes(i)); return this.galley(d, b, color); }
     const fridgeEnd = left.end;
+    // Extractor over the cooker: as wide as the cooker, 69 cm above the hob (right for gas and electric).
+    const range = left.placed.find(i => i.ref === 'range');
+    if (range) addItem(d, 'hood-60', { x: 0, y: range.y });
     let backEnd = W;
     if (b.wants.pantry && W >= CORNER + GAP + 210 + 60) { run(d, 0, ['tall-60'], W - 60, color); backEnd = W - 60; }
     else if (b.wants.pantry) d.notes.push('I left out the tall pantry: the walls are too short for it.');
@@ -163,16 +202,19 @@ const LAYOUTS = {
     const start = CORNER + GAP;
     const backRefs = ['drawers-60', 'sink-90'];
     if (b.wants.dishwasher && start + 210 <= W) backRefs.push('dishwasher');
+    if (b.wants.wine && start + 270 <= W) backRefs.push('wine-60');
     else if (b.wants.dishwasher) d.notes.push('I left out the dishwasher: the back wall is too short for it next to the sink.');
     const back = run(d, 0, backRefs, start, color);
     const sink = back.placed.find(i => i.ref === 'sink-90');
     if (b.wants.window && sink) addItem(d, 'window', { x: sink.x, y: 0 });
     const rest = fillCabinets(d, 0, back.end, backEnd, color);
     upperOver(d, [...back.placed, ...rest.placed, ...left.placed.filter(i => i.ref === 'base-45' || i.ref === 'base-60')], color);
+    if (b.wants.glass) glassUppers(d, 2);
 
     // Door on the front wall, on the right, away from every appliance door.
-    addItem(d, 'door', { x: W - 60, y: D });
+    addDoor(d);
 
+    if (b.wants.aquarium) addAquarium(d, color);
     if (b.wants.island) {
       const AISLE = 107, SEAT = 81, WALK = 91, ISL_W = 180, ISL_D = 90, STOOL = 40;
       const x1 = 68 + AISLE, y1 = CORNER + AISLE;
@@ -200,10 +242,12 @@ const LAYOUTS = {
     const width = refs => refs.reduce((t, r) => t + findItem('kitchen', r).w, 0);
     const refs = options.find(o => 5 + width(o) + 45 <= W) || options.at(-1);
     const r = run(d, 0, refs, 5, color);
+    const range = r.placed.find(i => i.ref === 'range');
+    if (range) addItem(d, 'hood-60', { x: range.x, y: 0 });
     if (b.wants.window) { const s = r.placed.find(i => i.ref === 'sink-90'); if (s) addItem(d, 'window', { x: s.x, y: 0 }); }
     const rest = fillCabinets(d, 0, r.end, W, color);
     upperOver(d, [...r.placed, ...rest.placed], color);
-    addItem(d, 'door', { x: W - 60, y: d.room.d });
+    addDoor(d);
     d.notes.push('The room is short, so I made a one-wall kitchen. Some guidelines are tight at this size; see the checks.');
   },
   bathroom(d, b, color) {
@@ -267,6 +311,7 @@ const LAYOUTS = {
     }
     if (b.wants.plants) addItem(d, 'plant', { x: 35, y: 35 });
     addItem(d, 'lamp', { x: W - 30, y: D - 30 });
+    if (b.wants.aquarium) addAquarium(d, color);
     addItem(d, 'door', { x: 70, y: D });
   },
 };
@@ -350,6 +395,9 @@ export function generate(textOrBrief) {
   if (b.style?.wall) d.wallColor = b.style.wall;
   if (b.style?.floor) d.floor = b.style.floor;
   if (b.style?.finishes) d.finishes = { ...b.style.finishes };
+  // Accessories stay off unless the description asks for them, so a simple kitchen stays simple.
+  const extras = Object.fromEntries(['backsplash', 'pendants', 'leds'].filter(k => b.wants[k]).map(k => [k, true]));
+  if (Object.keys(extras).length) d.extras = extras;
   d.name = `${b.style ? b.style.name[0].toUpperCase() + b.style.name.slice(1) + ' ' : ''}${ROOMS[b.roomType].label.toLowerCase()}`.slice(0, 80);
   d.cabinetFinish = b.style?.cabinetFinish || null;
   LAYOUTS[b.roomType](d, b, b.style?.cabinet);

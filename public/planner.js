@@ -7,7 +7,7 @@ import { getSettings, len, size3, money as fmtMoney, toUnit, fromUnit } from './
 import { generate, EXAMPLES } from './jay.js';
 import { snapItem, applyFix, autoFix } from './fit.js';
 import { toItem } from './product.js';
-import { FINISHES, SLOTS, finishMenu } from './materials.js';
+import { FINISHES, SLOTS, EXTRAS, finishMenu } from './materials.js';
 import { api, whoAmI } from './api.js';
 
 const S = getSettings();
@@ -163,6 +163,7 @@ function renderSelected() {
     ${s.structure ? '' : `<label class="field" style="margin-top:8px">Finish<select id="sel-finish">${menuHtml(finishMenu(), it.finish || '', 'Default for this item')}</select></label>
     <p class="meta" id="sel-finish-note" style="margin:4px 0 0">${it.finish && !FINISHES[it.finish]?.tint ? 'This finish has its own colour.' : 'Paint, ceramic and fabric use the colour above.'}</p>`}
     <div class="actions">
+      ${view?.canOpen(it.uid) ? `<button class="btn small" id="sel-open" aria-pressed="${view.isOpen(it.uid)}">${view.isOpen(it.uid) ? 'Close doors' : 'Open doors'}</button>` : ''}
       <button class="btn small" id="sel-rotate">Turn <kbd>R</kbd></button>
       <button class="btn small" id="sel-copy">Copy</button>
       <button class="btn small danger" id="sel-delete">Remove</button>
@@ -173,6 +174,7 @@ function renderSelected() {
   $('sel-color')?.addEventListener('change', e => { const before = snapshot(); it.color = e.target.value; commit(before); });
   $('sel-finish')?.addEventListener('change', e => { const before = snapshot(); if (e.target.value) it.finish = e.target.value; else delete it.finish; commit(before); });
   $('sel-rotate').onclick = () => turnSelected();
+  if ($('sel-open')) $('sel-open').onclick = () => { view.setOpen(it.uid, !view.isOpen(it.uid)); renderSelected(); };
   $('sel-copy').onclick = () => copySelected();
   $('sel-delete').onclick = () => deleteSelected();
 }
@@ -294,6 +296,9 @@ $('floor').addEventListener('change', e => { const b = snapshot(); design.floor 
 // Room-wide finishes: worktop, handles and taps, appliances.
 const menuHtml = (menu, cur, auto) => `<option value="">${esc(auto)}</option>` + Object.entries(menu).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([id, label]) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>`).join('');
 function renderFinishSlots() {
+  const ex = design.extras || {};
+  $('extras').hidden = design.roomType !== 'kitchen';
+  $('extras').innerHTML = '<legend>Extras (optional)</legend>' + Object.entries(EXTRAS).map(([k, label]) => `<label class="check"><input type="checkbox" data-extra="${esc(k)}" ${ex[k] ? 'checked' : ''}> ${esc(label)}</label>`).join('');
   const f = design.finishes || {};
   for (const [slot, def] of Object.entries(SLOTS)) {
     const el = $(`fin-${slot}`);
@@ -302,6 +307,15 @@ function renderFinishSlots() {
     el.value = f[slot] || '';
   }
 }
+$('extras').addEventListener('change', e => {
+  const k = e.target.dataset.extra;
+  if (!k || !Object.prototype.hasOwnProperty.call(EXTRAS, k)) return;
+  const b = snapshot();
+  const next = { ...(design.extras || {}), [k]: e.target.checked };
+  for (const key of Object.keys(next)) if (!next[key]) delete next[key];
+  design.extras = Object.keys(next).length ? next : undefined;
+  commit(b);
+});
 for (const slot of Object.keys(SLOTS)) {
   $(`fin-${slot}`).addEventListener('change', e => {
     const b = snapshot();
@@ -445,6 +459,14 @@ $('mark-point').onclick = async () => {
 };
 
 // ---------- Lighting ----------
+$('open-all').addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+  e.currentTarget.textContent = on ? 'Close doors' : 'Open doors';
+  view?.setOpenAll(on);
+  if (on && S.defaultView !== '3d' && document.querySelector('.view-tabs button[data-mode="plan"][aria-pressed="true"]')) document.querySelector('.view-tabs button[data-mode="split"]')?.click();
+  renderSelected();
+});
 $('lighting').value = S.lighting;
 $('lighting').addEventListener('change', e => view?.setLighting(e.target.value));
 

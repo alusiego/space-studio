@@ -89,63 +89,128 @@ function build(s, color, it = {}, room = {}) {
   const counter = finishMat(room.worktop && FINISHES[room.worktop] ? room.worktop : 'white-quartz');
   const ceramic = finishMat('ceramic-gloss'), steel = finishMat('stainless-polished');
   // Fitted base units (cabinets, drawers, dishwasher) sit under one continuous worktop, like a real kitchen.
-  const underWorktop = s.wall && !s.lift && h >= 80 && h <= 92 && room.kitchen && (['cabinet', 'drawers'].includes(s.shape) || (s.shape === 'appliance' && h < 100));
+  const underWorktop = s.wall && !s.lift && h >= 80 && h <= 92 && room.kitchen && (['cabinet', 'drawers', 'wine'].includes(s.shape) || (s.shape === 'appliance' && h < 100));
   if (underWorktop) { box(g, w, 4, d + 2, 0, h - 4, 1, counter); }
   const H = underWorktop ? h - 4 : h; // the unit itself is the worktop thickness shorter
-  const handle = (x, y) => box(g, Math.min(14, w * .3), 1.5, 2, x, y, d / 2 + 1, metal);
+  const handle = (x, y, parent = g) => box(parent, Math.min(14, w * .3), 1.5, 2, x, y, d / 2 + 1, metal);
+  // Moving parts: doors swing on their hinge, drawers slide, appliance doors drop down. The view animates them.
+  const parts = g.userData.parts = [];
+  const inside = mat('#efece6', { roughness: .8 }), shadowInside = mat('#3a3631', { roughness: .9 });
+  /** A door hinged on one side. Returns its group; things added to it move with the door. */
+  function swingDoor(x, y, width, height, hingeLeft, material = body, z = d / 2 - 1, thick = 2) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x + (hingeLeft ? -width / 2 : width / 2), y, z + thick / 2);
+    const door = new THREE.Group(); door.position.set(hingeLeft ? width / 2 : -width / 2, 0, -thick / 2);
+    pivot.add(door); g.add(pivot);
+    box(door, width, height, thick, 0, 0, 0, material);
+    parts.push({ obj: pivot, kind: 'rotY', open: (hingeLeft ? -1 : 1) * 1.75 });
+    return door;
+  }
+  /** A door hinged at the bottom (dishwasher, oven). */
+  function dropDoor(y, width, height, material = body, z = d / 2 - 1, thick = 2) {
+    const pivot = new THREE.Group(); pivot.position.set(0, y, z + thick / 2);
+    const door = new THREE.Group(); door.position.set(0, 0, -thick / 2);
+    pivot.add(door); g.add(pivot);
+    box(door, width, height, thick, 0, 0, 0, material);
+    parts.push({ obj: pivot, kind: 'rotX', open: 1.5 });
+    return door;
+  }
+  /** A drawer front that slides out. */
+  function drawer(y, width, height, out) {
+    const grp = new THREE.Group(); g.add(grp);
+    box(grp, width, height, 2, 0, y, d / 2 - 1, body);
+    box(grp, width - 4, height - 4, d * .7, 0, y + 1, d / 2 - 2 - d * .35, inside);
+    parts.push({ obj: grp, kind: 'slideZ', open: out });
+    return grp;
+  }
+  /** The open-able carcass: what you see behind the doors (sides, back and a shelf). */
+  function carcassInside(y0, height, depthIn = d - 6) {
+    box(g, w - 3, height - 2, .5, 0, y0 + 1, d / 2 - 2.5, shadowInside);
+    box(g, w - 4, 1.6, depthIn, 0, y0 + height * .5, d / 2 - 3 - depthIn / 2, inside);
+  }
   switch (s.shape) {
     case 'cabinet': {
       // Fitted base units stand on a recessed plinth (toe kick) like real kitchens; the doors start above it.
       const P = underWorktop ? 10 : 0;
       if (P) box(g, w, P, d - 8, 0, 0, -4, finishMat('matte-black'));
-      box(g, w, H - P, d - 2, 0, P, -1, body);
+      box(g, w, H - P, d - 4, 0, P, -2, body);
+      carcassInside(P, H - P);
       const doors = w > 70 ? 2 : 1;
       const blind = s.blind ? Math.min(s.blind, w - 30) : 0;
       const left = (room.blindSide ?? -1) < 0; // which end of the unit is hidden in the corner
+      if (blind) box(g, blind, H - P - 2, 2, (left ? -1 : 1) * (w / 2 - blind / 2), P + 1, d / 2 - 1, body);
       for (let i = 0; i < doors; i++) {
         const span = (w - blind) / doors, dw = span - 1, x = -w / 2 + (left ? blind : 0) + (i + .5) * span;
-        box(g, dw, H - P - 2, 2, x, P + 1, d / 2 - 1, body);
-        box(g, 1.2, Math.min(14, (H - P) * .3), 2, x + (doors === 2 ? (i ? -dw / 2 + 4 : dw / 2 - 4) : dw / 2 - 4), P + (H - P) * (underWorktop ? .78 : .5), d / 2 + .8, metal);
+        const hingeLeft = doors === 2 ? i === 0 : true;
+        const door = swingDoor(x, P + 1, dw, H - P - 2, hingeLeft);
+        box(door, 1.2, Math.min(14, (H - P) * .3), 2, hingeLeft ? dw / 2 - 4 : -dw / 2 + 4, (H - P) * (underWorktop ? .78 : .5) - 1, 1.8, metal);
       }
       break;
     }
     case 'drawers': {
       const P = underWorktop ? 10 : 0;
       if (P) box(g, w, P, d - 8, 0, 0, -4, finishMat('matte-black'));
-      box(g, w, H - P, d - 2, 0, P, -1, body);
+      box(g, w, H - P, d - 4, 0, P, -2, body);
+      box(g, w - 3, H - P - 2, .5, 0, P + 1, d / 2 - 2.5, shadowInside);
       const n = H - P > 75 ? 3 : 2;
-      for (let i = 0; i < n; i++) { const dh = (H - P - 2) / n; box(g, w - 1, dh - 1, 2, 0, P + 1 + i * dh, d / 2 - 1, body); handle(0, P + 1 + i * dh + dh * .6); }
+      for (let i = 0; i < n; i++) { const dh = (H - P - 2) / n; const dr = drawer(P + 1 + i * dh, w - 1, dh - 1, d * .65); handle(0, P + 1 + i * dh + dh * .6, dr); }
       if (s.ref === 'changing') { box(g, w - 6, 8, d - 6, 0, h, 0, mat('#ffffff')); }
       break;
     }
     case 'sink': {
-      box(g, w, h - 4, d - 2, 0, 0, -1, body);
+      box(g, w, h - 4, d - 4, 0, 0, -2, body);
       box(g, w, 4, d, 0, h - 4, 0, counter);
       box(g, w * .55, 1, d * .55, 0, h, -2, steel);
-      cyl(g, 1.2, 1.2, 20, 0, h, -d / 2 + 6, metal, 12);
-      box(g, w - 1, h - 6, 2, 0, 1, d / 2 - 1, body);
+      // Tap: a tall arched spout in the handle finish.
+      cyl(g, 1.4, 1.6, 30, 0, h, -d / 2 + 7, metal, 14);
+      box(g, 2.4, 2.4, 16, 0, h + 28, -d / 2 + 14, metal);
+      carcassInside(0, h - 6);
+      const doors = w > 70 ? 2 : 1;
+      for (let i = 0; i < doors; i++) {
+        const dw = w / doors - 1, x = -w / 2 + (i + .5) * (w / doors), hingeLeft = doors === 2 ? i === 0 : true;
+        const door = swingDoor(x, 1, dw, h - 7, hingeLeft);
+        box(door, 1.2, 12, 2, hingeLeft ? dw / 2 - 4 : -dw / 2 + 4, (h - 7) * .78, 1.8, metal);
+      }
       break;
     }
     case 'appliance': {
-      box(g, w, H, d, 0, 0, 0, body);
-      if (underWorktop) box(g, w - 8, 1.8, 3, 0, H - 8, d / 2 + 1.5, metal); // dishwasher: bar handle across the top
-      else box(g, 2, Math.min(60, h * .4), 3, w / 2 - 6, h * .45, d / 2 + 1.5, metal);
-      if (h > 150) box(g, w - 2, .6, 1, 0, h * .62, d / 2 + .3, dark);
+      if (H > 150) {
+        // Fridge: lit white inside with shelves; the door swings open.
+        box(g, w, H, d - 6, 0, 0, -3, body);
+        box(g, w - 6, H - 8, .5, 0, 4, d / 2 - 6, mat('#f7f7f5', { emissive: new THREE.Color('#f3f7ff'), emissiveIntensity: .25 }));
+        for (let y = 30; y < H - 20; y += 32) box(g, w - 8, 1, d - 14, 0, y, -1, finishMat('clear-glass'));
+        const door = swingDoor(0, 0, w - 1, H, true, body, d / 2 - 3, 5);
+        box(door, 2, Math.min(60, H * .4), 3, w / 2 - 7, H * .45, 4, metal);
+        box(door, w - 2, .6, 1, 0, H * .62, 2.8, dark);
+      } else {
+        // Dishwasher under the worktop: the door drops down to show the racks.
+        box(g, w, H, d - 4, 0, 0, -2, body);
+        box(g, w - 4, H - 8, .5, 0, 4, d / 2 - 4.5, mat('#9da3a8', { metalness: 1, roughness: .35 }));
+        for (const y of [H * .28, H * .62]) box(g, w - 8, 1, d - 10, 0, y, -2, mat('#8a9096', { roughness: .5 }));
+        const door = dropDoor(0, w - 1, H, body, d / 2 - 2);
+        if (underWorktop) box(door, w - 8, 1.8, 3, 0, H - 8, 2, metal);
+        else box(door, 2, Math.min(60, h * .4), 3, w / 2 - 6, h * .45, 2, metal);
+      }
       break;
     }
     case 'range': {
-      box(g, w, h - 2, d, 0, 0, 0, body);
-      box(g, w, 2, d, 0, h - 2, 0, mat('#1a1c1f'));
+      box(g, w, h - 2, d - 4, 0, 0, -2, body);
+      box(g, w, 2, d, 0, h - 2, 0, mat('#1a1c1f', { roughness: .15 }));
       for (const [bx, bz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cyl(g, 7, 7, 1, bx * w * .22, h, bz * d * .2, mat('#444a52'), 20);
-      box(g, w * .8, h * .45, 1, 0, h * .2, d / 2 + .5, mat('#202326'));
+      for (let i = 0; i < 4; i++) cyl(g, 1.4, 1.4, 2, -w * .3 + i * w * .2, h - 9, d / 2 - 1, metal, 12).rotation.x = Math.PI / 2;
+      box(g, w - 6, h * .5, .5, 0, h * .14, d / 2 - 4.5, mat('#1b1d20', { emissive: new THREE.Color('#ff7a2e'), emissiveIntensity: .06 }));
+      const door = dropDoor(h * .12, w - 2, h * .58, body, d / 2 - 3);
+      box(door, w * .8, h * .38, 1, 0, h * .08, 1.4, mat('#202326', { roughness: .1 }));
+      box(door, w - 12, 1.6, 3, 0, h * .52, 2.5, metal);
       break;
     }
     case 'oven': {
-      box(g, w, h - 4, d - 2, 0, 0, -1, mat('#ffffff'));
+      box(g, w, h - 4, d - 4, 0, 0, -2, mat('#ffffff'));
       box(g, w, 4, d, 0, h - 4, 0, counter);
-      box(g, w - 4, 58, 2, 0, 18, d / 2 - 1, body);
-      box(g, w - 14, 34, 1, 0, 26, d / 2 + .2, mat('#0c0d0f', { roughness: .15, metalness: .3 }));
-      box(g, w - 12, 1.6, 3, 0, 72, d / 2 + 1.5, metal);
+      box(g, w - 6, 50, .5, 0, 20, d / 2 - 4.5, mat('#1b1d20', { emissive: new THREE.Color('#ff7a2e'), emissiveIntensity: .06 }));
+      const door = dropDoor(18, w - 4, 58, body, d / 2 - 3);
+      box(door, w - 14, 34, 1, 0, 8, 1.4, mat('#0c0d0f', { roughness: .15, metalness: .3 }));
+      box(door, w - 12, 1.6, 3, 0, 54, 2.5, metal);
       break;
     }
     case 'microwave': {
@@ -189,7 +254,8 @@ function build(s, color, it = {}, room = {}) {
       box(g, w, 4, d, 0, h - 4, 0, counter);
       const basins = w >= 110 ? [-w / 4, w / 4] : [0];
       for (const x of basins) { cyl(g, 17, 14, 1, x, h, 0, ceramic, 28); cyl(g, 1.1, 1.1, 16, x, h, -d / 2 + 5, metal, 10); }
-      box(g, w - 2, h - 8, 2, 0, 2, d / 2 - 1, dark);
+      carcassInside(2, h - 8);
+      { const doors = w > 70 ? 2 : 1; for (let i = 0; i < doors; i++) { const dw = w / doors - 2, x = -w / 2 + (i + .5) * (w / doors), hl = doors === 2 ? i === 0 : true; const dr = swingDoor(x, 2, dw, h - 8, hl, dark); box(dr, 1.2, 12, 2, hl ? dw / 2 - 4 : -dw / 2 + 4, (h - 8) * .75, 1.8, metal); } }
       break;
     }
     case 'mirror': {
@@ -287,6 +353,92 @@ function build(s, color, it = {}, room = {}) {
       box(g, w + 6, 3, 12, 0, -3, 6, mat('#f2f2f2'));
       break;
     }
+    case 'hood': {
+      // Chimney hood: a tapered canopy with lights underneath, and a chimney up to the ceiling.
+      const ch = 14, chimney = Math.max(10, (room.h || 260) - (s.lift || 0) - ch - 10);
+      const canopy = new THREE.Mesh(new THREE.CylinderGeometry(.5, Math.SQRT2 / 2, 1, 4, 1).rotateY(Math.PI / 4), body);
+      canopy.scale.set(w, ch, d); canopy.position.set(0, 4 + ch / 2, 0); canopy.castShadow = true; g.add(canopy);
+      box(g, w, 4, d, 0, 0, 0, body);
+      box(g, 28, chimney, 22, 0, 4 + ch, -d / 2 + 13, body);
+      for (const x of [-w / 4, w / 4]) cyl(g, 3, 3, .4, x, -.3, d * .15, new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: '#ffe3b5', emissiveIntensity: 1.2 }), 16);
+      box(g, w - 10, .4, d - 14, 0, -.2, -2, mat('#6d7277', { metalness: 1, roughness: .5 }));
+      break;
+    }
+    case 'hood-island': {
+      const ch = 16, chimney = Math.max(10, (room.h || 260) - (s.lift || 0) - ch);
+      const canopy = new THREE.Mesh(new THREE.CylinderGeometry(.5, Math.SQRT2 / 2, 1, 4, 1).rotateY(Math.PI / 4), body);
+      canopy.scale.set(w, ch, d); canopy.position.set(0, 4 + ch / 2, 0); g.add(canopy);
+      box(g, w, 4, d, 0, 0, 0, body);
+      box(g, 26, chimney, 26, 0, 4 + ch, 0, body);
+      for (const x of [-w / 4, w / 4]) cyl(g, 3, 3, .4, x, -.3, 0, new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: '#ffe3b5', emissiveIntensity: 1.2 }), 16);
+      break;
+    }
+    case 'glass-cabinet': {
+      // Glass doors with lit shelves and plates inside.
+      box(g, w, h, d - 4, 0, 0, -2, body);
+      box(g, w - 4, h - 4, .5, 0, 2, d / 2 - 4.5, mat('#e9e5de'));
+      box(g, w - 6, .8, d - 8, 0, h - 3, -2, new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: '#ffe1b0', emissiveIntensity: 1.1 }));
+      const plate = mat('#f6f5f2', { roughness: .2 });
+      for (const y of [h * .36, h * .68]) {
+        box(g, w - 5, 1, d - 8, 0, y, -2, finishMat('clear-glass'));
+        for (let x = -w / 2 + 10; x < w / 2 - 6; x += 10) { const p = cyl(g, 4.5, 4.5, .6, x, y + 1, -d / 2 + 10, plate, 18); p.rotation.x = -1.2; p.position.y += 4; }
+      }
+      const doors = w > 70 ? 2 : 1;
+      for (let i = 0; i < doors; i++) {
+        const dw = w / doors - 1, x = -w / 2 + (i + .5) * (w / doors), hl = doors === 2 ? i === 0 : true;
+        const door = swingDoor(x, 1, dw, h - 2, hl, body);
+        door.children[0].visible = false; // keep the frame only
+        for (const [fw, fh, fx, fy] of [[dw, 4, 0, 0], [dw, 4, 0, h - 6], [4, h - 2, -dw / 2 + 2, 0], [4, h - 2, dw / 2 - 2, 0]]) box(door, fw, fh, 2, fx, fy, 0, body);
+        box(door, dw - 7, h - 10, .6, 0, 4, 0, QUALITY === 'low' ? mat('#cfe3ea', { transparent: true, opacity: .25 }) : finishMat('clear-glass'));
+        box(door, 1.2, 12, 2, hl ? dw / 2 - 5 : -dw / 2 + 5, 4, 1.8, metal);
+      }
+      break;
+    }
+    case 'wine': {
+      const P = underWorktop ? 10 : 0;
+      if (P) box(g, w, P, d - 8, 0, 0, -4, finishMat('matte-black'));
+      box(g, w, H - P, d - 4, 0, P, -2, body);
+      box(g, w - 4, H - P - 4, .5, 0, P + 2, d / 2 - 4.5, new THREE.MeshStandardMaterial({ color: '#10141a', emissive: '#7fb2ff', emissiveIntensity: .25 }));
+      const bottle = mat('#1f3a26', { roughness: .15 });
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) { const b = cyl(g, 3.6, 3.6, d - 16, -w / 2 + 7 + i * (w - 12) / 5, 0, 0, bottle, 10); b.rotation.x = Math.PI / 2; b.position.set(b.position.x, P + 8 + r * (H - P - 16) / 4, -2); }
+      const door = swingDoor(0, P + 1, w - 1, H - P - 2, true, mat('#2a2d31', { metalness: .5, roughness: .3 }));
+      box(door, w - 9, H - P - 12, .6, 0, 5, 0, QUALITY === 'low' ? mat('#2a3440', { transparent: true, opacity: .35 }) : finishMat('frosted-glass'));
+      box(door, 1.6, (H - P) * .6, 2.5, w / 2 - 5, (H - P) * .2, 2, metal);
+      break;
+    }
+    case 'aquarium':
+    case 'aquarium-low': {
+      // Stand (or island end) with doors, then a glass tank: water, sand, rocks, plants, fish and a light on top.
+      const low = s.shape === 'aquarium-low';
+      const standH = low ? 0 : 72, tankH = low ? h - 6 : h - 72 - 8;
+      if (!low) {
+        box(g, w, standH, d, 0, 0, 0, body);
+        for (const i of [0, 1]) { const dw = w / 2 - 1; const door = swingDoor(-w / 4 + i * w / 2, 2, dw, standH - 4, i === 0, body); box(door, 1.2, 12, 2, i === 0 ? dw / 2 - 4 : -dw / 2 + 4, standH * .6, 1.8, metal); }
+      }
+      const y0 = standH;
+      const glass = QUALITY === 'low' ? mat('#d8eef2', { transparent: true, opacity: .18, roughness: .05 }) : finishMat('clear-glass');
+      const water = new THREE.MeshPhysicalMaterial({ color: '#5fa9c9', transparent: true, opacity: .32, roughness: .05, transmission: QUALITY === 'low' ? 0 : .6, ior: 1.33, emissive: '#1d6c8f', emissiveIntensity: .18 });
+      box(g, w, tankH, d, 0, y0, 0, glass);
+      box(g, w - 2, tankH - 8, d - 2, 0, y0 + 1, 0, water);
+      box(g, w - 2, 5, d - 2, 0, y0 + 1, 0, mat('#d9c39a', { roughness: 1 }));
+      for (const [x, z, r] of [[-w * .3, -d * .15, 7], [w * .2, d * .05, 5], [w * .35, -d * .2, 9]]) { const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat('#6f6a63', { roughness: .9 })); rock.position.set(x, y0 + 6, z); g.add(rock); }
+      const weed = mat('#2f8a4a', { roughness: .7 });
+      for (let i = 0; i < 9; i++) { const ph = tankH * (.35 + (i % 4) * .12); const c = cyl(g, .4, 2.2, ph, -w / 2 + 8 + i * (w - 16) / 8, y0 + 5, -d / 2 + 6 + (i % 3) * 5, weed, 6); c.rotation.z = ((i % 3) - 1) * .12; }
+      const fishColors = ['#ff7b2e', '#2fa8ff', '#ffd23f', '#ff4f7b', '#7cff6b', '#ffffff'];
+      const school = new THREE.Group(); school.userData.fish = true; school.userData.box = { w: w - 14, h: tankH - 22, d: d - 14, y: y0 + 12 };
+      for (let i = 0; i < 10; i++) {
+        const f = new THREE.Group();
+        const bodyM = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), new THREE.MeshStandardMaterial({ color: fishColors[i % fishColors.length], roughness: .35, emissive: fishColors[i % fishColors.length], emissiveIntensity: .15 }));
+        bodyM.scale.set(1.8, 1, .6); f.add(bodyM);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.6, 4), bodyM.material); tail.rotation.z = Math.PI / 2; tail.position.x = -4.6; f.add(tail);
+        f.userData.seed = i * 1.7;
+        school.add(f);
+      }
+      g.add(school);
+      box(g, w, 6, d, 0, y0 + tankH, 0, body);
+      box(g, w - 6, .4, d - 6, 0, y0 + tankH - .4, 0, new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#bfe6ff', emissiveIntensity: 1.4 }));
+      break;
+    }
     default:
       box(g, w, h, d, 0, 0, 0, body);
   }
@@ -374,15 +526,74 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     for (const m of windowGlass) m.emissiveIntensity = L.window;
     renderer.setPixelRatio(quality === 'low' ? 1 : Math.min(2, window.devicePixelRatio || 1));
   }
+  // Things a real kitchen has that aren't items you place: the tiled backsplash behind the worktop,
+  // and pendant lights over each island.
+  const extras = new THREE.Group();
+  scene.add(extras);
+  function buildExtras(d) {
+    extras.clear();
+    if (d.roomType !== 'kitchen') return;
+    const { w: W, d: D } = d.room;
+    const fin = d.finishes || {}, ex = d.extras || {};
+    const tile = finishMat(fin.backsplash && FINISHES[fin.backsplash] ? fin.backsplash : 'subway-white');
+    for (const rot of ex.backsplash ? [0, 90, 180, 270] : []) {
+      let lo = Infinity, hi = -Infinity;
+      for (const it of d.items) {
+        const s = spec(d, it);
+        if (!s || !s.wall || it.rot !== rot || s.lift || s.h < 80 || s.h > 96) continue;
+        const f = footprint(d, it), a = rot === 0 || rot === 180 ? [f.x1, f.x2] : [f.y1, f.y2];
+        lo = Math.min(lo, a[0]); hi = Math.max(hi, a[1]);
+      }
+      if (!(hi > lo)) continue;
+      const len = hi - lo, mid = (lo + hi) / 2, y0 = 92, hgt = 53;
+      const geo = worldUv(new THREE.BoxGeometry(rot === 0 || rot === 180 ? len : .8, hgt, rot === 0 || rot === 180 ? .8 : len), rot === 0 || rot === 180 ? len : .8, hgt, rot === 0 || rot === 180 ? .8 : len);
+      const m = new THREE.Mesh(geo, tile); m.receiveShadow = true;
+      const pos = { 0: [mid - W / 2, -D / 2 + .4], 180: [mid - W / 2, D / 2 - .4], 90: [-W / 2 + .4, mid - D / 2], 270: [W / 2 - .4, mid - D / 2] }[rot];
+      m.position.set(pos[0], y0 + hgt / 2, pos[1]);
+      extras.add(m);
+    }
+    // Pendants over islands: 75 cm above the worktop, spaced along the island.
+    const brass = finishMat(fin.handles && FINISHES[fin.handles] ? fin.handles : 'brushed-brass');
+    for (const it of d.items) {
+      const s = spec(d, it);
+      if (!ex.pendants || !s || s.shape !== 'island') continue;
+      const n = s.w >= 150 ? 3 : 2, H = d.room.h, y = s.h + 75;
+      for (let i = 0; i < n; i++) {
+        const along = -s.w / 2 + (i + .5) * s.w / n;
+        const ang = it.rot * Math.PI / 180;
+        const x = it.x - W / 2 + Math.cos(ang) * along, z = it.y - D / 2 - Math.sin(ang) * along;
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, H - y - 18), mat('#1b1b1c'));
+        cord.position.set(x, y + 18 + (H - y - 18) / 2, z);
+        const shadeM = new THREE.Mesh(new THREE.CylinderGeometry(4, 14, 18, 28, 1, true), brass); shadeM.position.set(x, y + 9, z);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff5e2', emissive: kelvin(2700), emissiveIntensity: 1.6 }));
+        bulb.position.set(x, y + 3, z); bulb.userData.pendant = true;
+        extras.add(cord, shadeM, bulb);
+      }
+    }
+  }
   /** Warm LED strips under wall cabinets (evening, night, studio). A few real lights, the rest glow only. */
   function placeStrips(L) {
     strips.clear();
+    for (const o of extras.children) if (o.userData.pendant) o.material.emissiveIntensity = L.lamps ? 2.2 : .5;
     if (!L.strips || !design || quality === 'low') return;
+    const leds = !!design.extras?.leds;
     const color = kelvin(3000);
     let lights = 0;
+    // Pendant lights cast real light in the evening.
+    for (const o of extras.children) if (o.userData.pendant && lights < 4) { const p = new THREE.PointLight(kelvin(2700), 2200 * L.lamps, 260, 2); p.position.copy(o.position); p.position.y -= 4; strips.add(p); lights++; }
+    // Plinth (toe-kick) LEDs: a soft glow along the floor under base units (only if LED strips are turned on).
+    for (const it of leds ? design.items : []) {
+      const s = spec(design, it);
+      if (!s || !s.wall || s.lift || s.h < 80 || s.h > 92 || !['cabinet', 'drawers', 'sink', 'wine', 'appliance'].includes(s.shape)) continue;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(s.w - 2, .5, .8), new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: color, emissiveIntensity: 1.6 * L.strips }));
+      strip.position.set(0, 1, s.d / 2 - 8);
+      const grp = new THREE.Group(); grp.add(strip);
+      grp.position.set(it.x - design.room.w / 2, 0, it.y - design.room.d / 2); grp.rotation.y = it.rot * Math.PI / 180;
+      strips.add(grp);
+    }
     for (const it of design.items) {
       const s = spec(design, it);
-      if (!s || !s.wall || s.shape !== 'cabinet' || (s.lift || 0) < 100) continue;
+      if (!s || !s.wall || !['cabinet', 'glass-cabinet'].includes(s.shape) || (s.lift || 0) < 100 || !leds) continue;
       const g = new THREE.Group();
       const bar = new THREE.Mesh(new THREE.BoxGeometry(s.w - 6, .6, 1.2), new THREE.MeshStandardMaterial({ color: '#fff6e8', emissive: color, emissiveIntensity: 2 * L.strips }));
       bar.position.set(0, -.4, s.d / 2 - 4);
@@ -411,6 +622,17 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   outline.visible = false; scene.add(outline);
 
   let design = null, selected = null, roomKey = '', framed = false;
+  // Which items have their doors open (kept across re-renders), and how far open each one is now (0..1).
+  const openTarget = new Set(), openT = new Map();
+  let openAll = false;
+  function poseParts(g) {
+    const t = g.userData.t || 0, e = t * t * (3 - 2 * t);
+    for (const p of g.userData.parts || []) {
+      if (p.kind === 'rotY') p.obj.rotation.y = p.open * e;
+      else if (p.kind === 'rotX') p.obj.rotation.x = p.open * e;
+      else if (p.kind === 'slideZ') p.obj.position.z = p.open * e;
+    }
+  }
   const byUid = new Map();
 
   function resize() {
@@ -485,7 +707,9 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     for (const it of d.items) {
       const s = spec(d, it);
       if (!s) continue;
-      const g = build(s, it.color || s.color, it, { ...(d.finishes || {}), kitchen: d.roomType === 'kitchen', blindSide: s.blind ? blindSide(d, it) : undefined });
+      const g = build(s, it.color || s.color, it, { ...(d.finishes || {}), kitchen: d.roomType === 'kitchen', h: d.room.h, blindSide: s.blind ? blindSide(d, it) : undefined });
+      g.userData.t = openT.get(it.uid) || 0;
+      poseParts(g);
       if (s.structure) g.userData.wall = it.rot;
       g.position.set(it.x - d.room.w / 2, s.lift || 0, it.y - d.room.d / 2);
       g.rotation.y = it.rot * Math.PI / 180;
@@ -493,6 +717,7 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
       g.traverse(o => { o.userData.uid = it.uid; });
       itemsGroup.add(g); byUid.set(it.uid, g);
     }
+    buildExtras(d);
     placeStrips(LIGHTING[lighting] || LIGHTING.day);
     const g = sel && byUid.get(sel);
     outline.visible = !!g;
@@ -549,6 +774,22 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     requestAnimationFrame(loop);
     controls.update();
     cutaway();
+    const now = performance.now() / 1000;
+    for (const [uid, g] of byUid) {
+      if (!g.userData.parts?.length) continue;
+      const want = openAll || openTarget.has(uid) ? 1 : 0, t = g.userData.t || 0;
+      if (t !== want) { g.userData.t = Math.abs(want - t) < .02 ? want : t + (want - t) * .12; openT.set(uid, g.userData.t); poseParts(g); }
+    }
+    // Fish swim slow loops inside their tank.
+    itemsGroup.traverse(o => {
+      if (!o.userData.fish) return;
+      const b = o.userData.box;
+      o.children.forEach(f => {
+        const k = f.userData.seed, sp = .25 + (k % 1) * .2, x = Math.sin(now * sp + k) * b.w / 2, z = Math.cos(now * sp * .7 + k * 2) * b.d / 2.6;
+        f.position.set(x, b.y + (Math.sin(now * .4 + k * 3) * .5 + .5) * b.h, z);
+        f.rotation.y = Math.cos(now * sp + k) >= 0 ? 0 : Math.PI;
+      });
+    });
     renderer.render(scene, camera);
   })();
 
@@ -556,6 +797,11 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     render,
     resize,
     resetCamera: frame,
+    /** Open or close one item's doors and drawers (animated). */
+    setOpen(uid, on) { if (on) openTarget.add(uid); else openTarget.delete(uid); },
+    isOpen(uid) { return openAll || openTarget.has(uid); },
+    setOpenAll(on) { openAll = !!on; if (!on) openTarget.clear(); },
+    canOpen(uid) { return !!byUid.get(uid)?.userData.parts?.length; },
     setLighting(mode) { lighting = LIGHTING[mode] ? mode : 'day'; applyLighting(); },
     setQuality(q) {
       quality = q === 'low' ? 'low' : 'high';

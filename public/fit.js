@@ -436,11 +436,24 @@ export function fitChecks(design, fmt = CM) {
     for (const z of swingers) if (rectsTouch(swing, z.zone)) out.push({ level: 'problem', kind: 'doors', text: `The room door swings into the ${lc(z.s)} door. Move one of them.`, items: [door.uid, z.it.uid] });
   }
 
+  // Aquariums: away from cooker heat and grease, out of direct sun (algae, overheating).
+  for (const aq of design.items.filter(i => spec(design, i)?.role === 'aquarium')) {
+    const s = spec(design, aq), f = footprint(design, aq);
+    for (const st of design.items.filter(i => spec(design, i)?.role === 'stove')) {
+      if (edgeGap(f, footprint(design, st)) < 120) out.push({ level: 'tip', kind: 'aquarium', text: `Move the ${lc(s)} away from the ${lc(spec(design, st))} (at least ${fmt(120)}): heat and cooking grease harm the fish.`, items: [aq.uid, st.uid] });
+    }
+    for (const w of design.items.filter(i => i.ref === 'window')) {
+      const g = footprint(design, w);
+      const facing = s.wall && w.rot === (aq.rot + 180) % 360 && (() => { const [p1, p2] = span(design, aq), [q1, q2] = span(design, w); return p1 < q2 && q1 < p2; })();
+      if (edgeGap(f, g) < 60 || facing) out.push({ level: 'tip', kind: 'aquarium', text: `Keep the ${lc(s)} out of direct sun${facing ? ' (it faces a window)' : ' (it is right by a window)'}: sunlight causes algae and overheats the water.`, items: [aq.uid, w.uid] });
+    }
+  }
+
   // 7. Kitchen planning guidance (NKBA: the US National Kitchen & Bath Association guidelines).
   if (kitchen) {
     const runAt = wall => wallRun(design, wall, 'base');
     // Worktop runs over cabinets, drawers, the sink unit and the dishwasher (not over cookers or fridges).
-    const isCounter = p => p && p.s.h <= 96 && !p.s.lift && p.s.role !== 'stove' && p.s.role !== 'fridge' && (['cabinet', 'drawers', 'sink'].includes(p.s.shape) || (p.s.shape === 'appliance' && p.s.h <= 90));
+    const isCounter = p => p && p.s.h <= 96 && !p.s.lift && p.s.role !== 'stove' && p.s.role !== 'fridge' && (['cabinet', 'drawers', 'sink', 'wine'].includes(p.s.shape) || (p.s.shape === 'appliance' && p.s.h <= 90));
     /** Worktop width running sideways from an item, over touching counter units. */
     const counterBeside = (it, side) => {
       const run = runAt(it.rot);
@@ -462,6 +475,23 @@ export function fitChecks(design, fmt = CM) {
         if (a1 < w2 && w1 < a2) out.push({ level: 'problem', kind: 'safety', text: `The ${lc(s)} is under a window. Curtains and blinds near a flame are a fire risk, and there's nowhere for a hood.`, items: [st.uid, w.uid] });
       }
       if (s.wall) {
+        // Extractor: every hob needs one, as wide as the cooker, 55-80 cm above it (gas 65 cm+); fumes escape if higher.
+        const above = design.items.filter(o => o.uid !== st.uid && o.rot === st.rot && spec(design, o)?.wall && (spec(design, o).lift || 0) >= 100);
+        const overlapsSt = o => { const [o1, o2] = span(design, o); return o1 < a2 - 1 && a1 + 1 < o2; };
+        const hoods = above.filter(o => spec(design, o).role === 'hood' && overlapsSt(o));
+        const top = s.h;
+        if (!hoods.length) out.push({ level: 'tip', kind: 'hood', text: `Add an extractor hood above the ${lc(s)}. It takes away heat, steam, smoke and grease.`, items: [st.uid] });
+        for (const hd of hoods) {
+          const sh = spec(design, hd), [h1, h2] = span(design, hd), gap = (sh.lift || 0) - top;
+          if (h1 > a1 + 1 || h2 < a2 - 1) out.push({ level: 'tip', kind: 'hood', text: `The ${lc(sh)} is narrower than the ${lc(s)}. Make it at least as wide (ideally ${fmt(7.5)} wider each side) to catch the steam.`, items: [hd.uid, st.uid] });
+          if (gap < 55) out.push({ level: 'problem', kind: 'hood', text: `The ${lc(sh)} is only ${fmt(gap)} above the ${lc(s)}. It must be at least ${fmt(55)} (${fmt(65)} for gas) or it's a fire risk.`, items: [hd.uid, st.uid] });
+          else if (gap > 80) out.push({ level: 'tip', kind: 'hood', text: `The ${lc(sh)} is ${fmt(gap)} above the ${lc(s)}. Above ${fmt(80)} the steam and grease escape; lower it.`, items: [hd.uid, st.uid] });
+        }
+        for (const cab of above.filter(o => spec(design, o).role !== 'hood' && overlapsSt(o))) {
+          const sc = spec(design, cab), gap = (sc.lift || 0) - top;
+          if (gap < 61) out.push({ level: 'problem', kind: 'safety', text: `The ${lc(sc)} is ${fmt(gap)} above the ${lc(s)}: too close to the heat (fire risk). Put an extractor there instead.`, items: [cab.uid, st.uid] });
+          else if (gap < 76) out.push({ level: 'tip', kind: 'safety', text: `Keep cabinets at least ${fmt(76)} above the hob unless protected; the ${lc(sc)} is ${fmt(gap)} above it.`, items: [cab.uid, st.uid] });
+        }
         const L = counterBeside(st, -1), R = counterBeside(st, 1);
         const lo = Math.min(L, R), hi = Math.max(L, R);
         if (!(lo >= 29.5 && hi >= 37.5)) out.push({ level: 'tip', kind: 'landing', text: `Give the ${lc(s)} worktop on both sides: about ${fmt(30)} on one side and ${fmt(38)} on the other, to put hot pans down (now ${fmt(L)} and ${fmt(R)}).`, items: [st.uid] });
@@ -535,6 +565,8 @@ function opening(s, it) {
     if (s.h > 150) return { what: 'doors', depth: Math.min(60, Math.max(40, s.w / (s.w > 70 ? 2 : 1))) };
     return { what: s.shape === 'drawers' ? 'drawers' : 'doors and drawers', depth: 45 };
   }
+  if (s.shape === 'wine') return { what: 'door', depth: 55, appliance };
+  if (s.shape === 'aquarium' || s.shape === 'aquarium-low') return { what: 'front', depth: 60, soft: true };
   if (s.shape === 'shower') return { what: 'door', depth: 60 };
   if (s.shape === 'bookcase') return { what: 'shelves', depth: 45, soft: true };
   if (s.shape === 'bathtub') return { what: 'side', depth: 50, soft: true };

@@ -66,6 +66,13 @@ export const FINISHES = Object.assign(Object.create(null), {
   'concrete': { label: 'Concrete', group: 'Stone', color: '#9d9b96', roughness: .86, metalness: 0, tex: 'concrete' },
   'terrazzo': { label: 'Terrazzo', group: 'Stone', color: '#e6e1d8', roughness: .3, metalness: 0, clearcoat: .4, clearcoatRoughness: .1, tex: 'terrazzo' },
 
+  // Tiles for backsplashes (subway: 15 × 7.5 cm, laid like bricks)
+  'subway-white': { label: 'White subway tile', group: 'Tile', color: '#f3f2ee', roughness: .14, metalness: 0, clearcoat: .8, clearcoatRoughness: .05, tex: 'subway', tile: { w: 15, h: 7.5, grout: '#d9d5cd', vary: .03 } },
+  'subway-black': { label: 'Black subway tile', group: 'Tile', color: '#202123', roughness: .14, metalness: 0, clearcoat: .8, clearcoatRoughness: .05, tex: 'subway', tile: { w: 15, h: 7.5, grout: '#5a5a5a', vary: .05 } },
+  'zellige-green': { label: 'Green zellige (handmade)', group: 'Tile', color: '#3f7a66', roughness: .12, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, tex: 'subway', tile: { w: 10, h: 10, grout: '#d6d0c4', vary: .16 } },
+  'zellige-white': { label: 'White zellige (handmade)', group: 'Tile', color: '#ece8df', roughness: .12, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, tex: 'subway', tile: { w: 10, h: 10, grout: '#d6d0c4', vary: .07 } },
+  'sage-tile': { label: 'Sage vertical tile', group: 'Tile', color: '#9fb39d', roughness: .16, metalness: 0, clearcoat: .7, clearcoatRoughness: .06, tex: 'subway', tile: { w: 7.5, h: 30, grout: '#e2ddd2', vary: .05 } },
+
   // Ceramic, glass, fabric
   'ceramic-gloss': { label: 'Glossy ceramic', group: 'Ceramic', tint: true, color: '#f5f5f3', roughness: .12, metalness: 0, clearcoat: .9, clearcoatRoughness: .03 },
   'ceramic-matte': { label: 'Matte ceramic', group: 'Ceramic', tint: true, color: '#efede9', roughness: .6, metalness: 0 },
@@ -95,8 +102,12 @@ export const FLOOR_FINISHES = Object.assign(Object.create(null), {
 export const SLOTS = {
   worktop: { label: 'Worktop', groups: ['Stone', 'Wood'], default: 'white-quartz' },
   handles: { label: 'Handles and taps', groups: ['Metal'], default: 'stainless-brushed' },
+  backsplash: { label: 'Backsplash', groups: ['Tile', 'Stone'], default: 'subway-white' },
   appliances: { label: 'Appliances', only: ['stainless-brushed', 'black-stainless', 'matte-black', 'gloss-lacquer', 'piano-black'], default: null },
 };
+
+/** Optional accessories for a room, all off unless someone turns them on. */
+export const EXTRAS = { backsplash: 'Tiled backsplash', pendants: 'Pendant lights over the island', leds: 'LED strips under cabinets and plinths' };
 
 export const isFinish = id => typeof id === 'string' && own(FINISHES, id);
 export const isFloor = id => typeof id === 'string' && own(FLOOR_FINISHES, id);

@@ -6,7 +6,7 @@
 import { ROOMS, findItem } from './catalog.js';
 import { fitChecks } from './fit.js';
 import { toItem, cleanDesignProducts, CUSTOM_REF, ProductError } from './product.js';
-import { isFinish, SLOTS } from './materials.js';
+import { isFinish, SLOTS, EXTRAS } from './materials.js';
 import { FLOORS } from './catalog.js';
 
 export const ROTATIONS = [0, 90, 180, 270];
@@ -323,6 +323,13 @@ export function invalid(design) {
   }
   if (design.wallColor != null && !/^#[0-9a-f]{6}$/i.test(design.wallColor)) return 'Wall colour must look like #aabbcc.';
   if (design.floor != null && !(typeof design.floor === 'string' && Object.prototype.hasOwnProperty.call(FLOORS, design.floor))) return 'Unknown floor.';
+  if (design.extras != null) {
+    if (typeof design.extras !== 'object' || Array.isArray(design.extras)) return 'Extras must be an object.';
+    for (const [k, v] of Object.entries(design.extras)) {
+      if (!Object.prototype.hasOwnProperty.call(EXTRAS, k)) return 'Unknown extra.';
+      if (typeof v !== 'boolean') return 'Extras are on or off.';
+    }
+  }
   if (design.finishes != null) {
     if (typeof design.finishes !== 'object' || Array.isArray(design.finishes)) return 'Finishes must be an object.';
     for (const [k, v] of Object.entries(design.finishes)) {
@@ -348,6 +355,7 @@ export function cleanDesign(d) {
     room: { w: d.room.w, d: d.room.d, h: d.room.h },
     wallColor: d.wallColor || null,
     floor: typeof d.floor === 'string' ? d.floor : null,
+    ...(d.extras && Object.values(d.extras).some(Boolean) ? { extras: Object.fromEntries(Object.entries(d.extras).filter(([, v]) => v === true)) } : {}),
     ...(d.finishes && Object.values(d.finishes).some(Boolean) ? { finishes: Object.fromEntries(Object.entries(d.finishes).filter(([, v]) => v)) } : {}),
     items: d.items.map(i => ({ uid: i.uid, ref: i.ref, x: i.x, y: i.y, rot: i.rot, ...(i.color ? { color: i.color } : {}), ...(i.finish ? { finish: i.finish } : {}) })),
     ...(keep && Object.keys(keep).length ? { products: keep } : {}),

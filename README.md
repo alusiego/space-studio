@@ -33,7 +33,7 @@ You need Node.js 20 or newer. There are no packages to install.
 
 ```sh
 npm start        # http://127.0.0.1:3000
-npm test         # 168 tests, including 97 attack tests (see SECURITY.md)
+npm test         # 194 tests, including 118 attack tests (see SECURITY.md)
 ```
 
 Settings (environment variables):

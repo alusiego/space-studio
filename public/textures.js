@@ -94,8 +94,26 @@ function terrazzoPixels(f, seed = 17) {
   };
 }
 
+/** Tiles laid in a brick pattern with grout lines; each tile a slightly different tone (handmade tiles more). */
+function subwayCanvas(f, seed) {
+  const c = canvas(), ctx = c.getContext('2d'), px = SIZE / 100, r = rng(seed);
+  const t = f.tile, tw = t.w * px, th = t.h * px;
+  ctx.fillStyle = t.grout; ctx.fillRect(0, 0, SIZE, SIZE);
+  const [R, G, B] = hex(f.color);
+  for (let row = 0, y = 0; y < SIZE; row++, y += th) {
+    for (let x = (row % 2) * -tw / 2; x < SIZE; x += tw) {
+      const k = 1 + (r() - .5) * 2 * t.vary;
+      ctx.fillStyle = `rgb(${clamp(R * k)},${clamp(G * k)},${clamp(B * k)})`;
+      ctx.fillRect(x + 1, y + 1, tw - 2, th - 2);
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x + 1, y + 1, tw - 2, 1.5); // glaze catching the light
+    }
+  }
+  return c;
+}
+
 function finishCanvas(id) {
   const f = FINISHES[id];
+  if (f.tex === 'subway') return subwayCanvas(f, [...id].reduce((t, ch) => t * 31 + ch.charCodeAt(0), 7));
   const fn = { wood: woodPixels, marble: marblePixels, speckle: specklePixels, brushed: brushedPixels, concrete: concretePixels, terrazzo: terrazzoPixels }[f.tex];
   return fn ? pixels(fn(f, [...id].reduce((t, ch) => t * 31 + ch.charCodeAt(0), 7))) : null;
 }
