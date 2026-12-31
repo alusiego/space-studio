@@ -549,32 +549,48 @@ let photoUrl = '';
 const photoName = () => `${design.name.replace(/[^\w\- ]+/g, '').trim() || 'my-next-space-studio'}`;
 function photoReset() {
   photoUrl = '';
-  $('photo-choices').hidden = false; $('photo-stage').hidden = true;
+  $('photo-choices').hidden = false; $('photo-setup').hidden = false; $('photo-stage').hidden = true;
   $('photo-keep').hidden = true; $('photo-download').hidden = true;
   $('photo-close').textContent = 'Close';
   $('photo-fill').style.width = '0%'; $('photo-bar').setAttribute('aria-valuenow', '0');
   $('photo-img').removeAttribute('src');
 }
+const ANGLE_IDS = /^(current|door|corner[1-4])$/;
+const photoAngle = () => (ANGLE_IDS.test($('photo-angle').value) ? $('photo-angle').value : 'current');
+function showAnglePreview() {
+  if (!view || view.isPhotoing()) return;
+  const url = view.previewAngle(photoAngle(), $('photo-staging').checked);
+  $('photo-stage').hidden = !url;
+  if (url) { $('photo-img').src = url; $('photo-status').textContent = 'Quick look at this camera. Press Real-light photo to make it real.'; $('photo-fill').style.width = '0%'; }
+}
 $('picture').onclick = () => {
   if (!view) { toast('3D is not ready yet.'); return; }
   photoReset();
+  const angles = view.photoAngles();
+  $('photo-angle').replaceChildren(new Option('As I see it now (3D view)', 'current'), ...angles.map(a => new Option(`${a.label} (eye level)`, a.id)));
+  if (angles.length) $('photo-angle').value = angles[0].id;
   photoDlg.showModal();
+  showAnglePreview();
 };
+$('photo-angle').addEventListener('change', showAnglePreview);
+$('photo-staging').addEventListener('change', showAnglePreview);
 $('photo-quick').onclick = () => {
-  photoUrl = view.snapshot();
-  $('photo-choices').hidden = true; $('photo-stage').hidden = false;
+  photoUrl = photoAngle() === 'current' ? view.snapshot() : view.previewAngle(photoAngle(), $('photo-staging').checked);
+  $('photo-choices').hidden = true; $('photo-setup').hidden = true; $('photo-stage').hidden = false;
   $('photo-img').src = photoUrl; $('photo-status').textContent = 'Quick picture ready.';
   $('photo-fill').style.width = '100%';
   $('photo-download').hidden = false;
 };
 $('photo-real').onclick = async () => {
-  $('photo-choices').hidden = true; $('photo-stage').hidden = false;
+  $('photo-choices').hidden = true; $('photo-setup').hidden = true; $('photo-stage').hidden = false;
   $('photo-keep').hidden = false; $('photo-close').textContent = 'Stop';
   $('photo-status').textContent = 'Loading the light engine…';
   const t0 = performance.now();
   try {
     photoUrl = await view.photo({
       samples: S.quality === 'low' ? 150 : 400,
+      angle: photoAngle(),
+      staging: $('photo-staging').checked,
       onProgress: (p) => {
         const pct = Math.round(p * 100);
         $('photo-fill').style.width = `${pct}%`; $('photo-bar').setAttribute('aria-valuenow', String(pct));

@@ -5,7 +5,9 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { spec, footprint, place } from './design.js';
 import { FLOORS } from './catalog.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
-import { cleanFireflies } from './photo-clean.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+import { cleanFireflies, despeckle, guidedDenoise } from './photo-clean.js';
+import { buildDecor } from './staging.js';
 import { FINISHES, FLOOR_FINISHES, kelvin } from './materials.js';
 import { finishTexture, floorTexture } from './textures.js';
 
@@ -65,8 +67,37 @@ function worldUv(geo, w, h, d) {
   uv.needsUpdate = true;
   return geo;
 }
+/** UVs for any shape, projected from its main facing side, in metres (so grain and tiles keep their real size). */
+function boxUv(geo) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    const [u, v] = ax >= ay && ax >= az ? [p.getZ(i), p.getY(i)] : ay >= az ? [p.getX(i), p.getZ(i)] : [p.getX(i), p.getY(i)];
+    uv.setXY(i, u / 100 + .5, v / 100 + .5);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+/**
+ * Real things have softly rounded edges that catch the light; perfectly sharp boxes read as "computer".
+ * Every box gets a small rounded edge (up to 1.2 cm), unless it's paper-thin or the 3D quality is set to low.
+ * Shapes are shared between identical boxes to save memory.
+ */
+const geoCache = new Map();
+function boxGeo(w, h, d) {
+  const r = Math.min(1.2, Math.min(w, h, d) * .18);
+  const round = QUALITY !== 'low' && r >= .35;
+  const key = `${round ? 'r' : 'b'}|${w.toFixed(1)}|${h.toFixed(1)}|${d.toFixed(1)}`;
+  let geo = geoCache.get(key);
+  if (!geo) {
+    geo = round ? boxUv(new RoundedBoxGeometry(w, h, d, 2, r)) : worldUv(new THREE.BoxGeometry(w, h, d), w, h, d);
+    if (geoCache.size > 3000) geoCache.clear();
+    geoCache.set(key, geo);
+  }
+  return geo;
+}
 function box(g, w, h, d, x, y, z, material) {
-  const m = new THREE.Mesh(worldUv(new THREE.BoxGeometry(w, h, d), w, h, d), material);
+  const m = new THREE.Mesh(boxGeo(w, h, d), material);
   m.position.set(x, y + h / 2, z);
   m.castShadow = true; m.receiveShadow = true;
   g.add(m); return m;
@@ -658,11 +689,35 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; roomGroup.add(floor);
     const wallMat = mat(d.wallColor || '#f3efe7', { roughness: .95 });
     const t = 12;
-    const back = box(roomGroup, W + t * 2, H, t, 0, 0, -D / 2 - t / 2, wallMat);
-    const left = box(roomGroup, t, H, D, -W / 2 - t / 2, 0, 0, wallMat);
-    const right = box(roomGroup, t, H, D, W / 2 + t / 2, 0, 0, wallMat);
-    const front = box(roomGroup, W + t * 2, H, t, 0, 0, D / 2 + t / 2, wallMat);
-    for (const m of [back, left, right, front]) m.castShadow = false;
+    // Each wall has real openings where its windows and doors are, so daylight can come in (and you can see out).
+    const holes = { 0: [], 180: [], 90: [], 270: [] };
+    for (const it of d.items) {
+      const s = spec(d, it);
+      if (!s?.structure || !holes[it.rot]) continue;
+      const f = footprint(d, it), y1 = s.lift || 0;
+      const along = it.rot === 0 || it.rot === 180 ? [f.x1 - W / 2, f.x2 - W / 2] : [f.y1 - D / 2, f.y2 - D / 2];
+      holes[it.rot].push({ a1: along[0] + 1, a2: along[1] - 1, y1: y1 + (y1 ? 1 : 0), y2: Math.min(H, y1 + s.h - 1) });
+    }
+    const wall = (rot, lo, hi, place) => {
+      const grp = new THREE.Group(); roomGroup.add(grp);
+      const ops = holes[rot].filter(o => o.a2 > o.a1 + 2 && o.y2 > o.y1 + 2).sort((a, b) => a.a1 - b.a1);
+      const merged = [];
+      for (const o of ops) { const last = merged.at(-1); if (last && o.a1 <= last.a2) { last.a2 = Math.max(last.a2, o.a2); last.y1 = Math.min(last.y1, o.y1); last.y2 = Math.max(last.y2, o.y2); } else merged.push({ ...o }); }
+      const piece = (a1, a2, y1, y2) => { if (a2 - a1 > .5 && y2 - y1 > .5) { const m = place(grp, a2 - a1, y2 - y1, (a1 + a2) / 2, y1); m.castShadow = false; m.receiveShadow = true; } };
+      let at = lo;
+      for (const o of merged) {
+        const a1 = Math.max(lo, o.a1), a2 = Math.min(hi, o.a2);
+        if (a2 <= a1) continue;
+        piece(at, a1, 0, H); piece(a1, a2, 0, o.y1); piece(a1, a2, o.y2, H);
+        at = a2;
+      }
+      piece(at, hi, 0, H);
+      return grp;
+    };
+    const back = wall(0, -W / 2 - t, W / 2 + t, (g, len, hgt, mid, y) => box(g, len, hgt, t, mid, y, -D / 2 - t / 2, wallMat));
+    const front = wall(180, -W / 2 - t, W / 2 + t, (g, len, hgt, mid, y) => box(g, len, hgt, t, mid, y, D / 2 + t / 2, wallMat));
+    const left = wall(90, -D / 2, D / 2, (g, len, hgt, mid, y) => box(g, t, hgt, len, -W / 2 - t / 2, y, mid, wallMat));
+    const right = wall(270, -D / 2, D / 2, (g, len, hgt, mid, y) => box(g, t, hgt, len, W / 2 + t / 2, y, mid, wallMat));
     roomGroup.userData.walls = { back, left, right, front };
     const skirt = mat('#ffffff');
     box(roomGroup, W, 8, 1.5, 0, 0, -D / 2 + .75, skirt);
@@ -709,7 +764,8 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
 
   function render(d, sel) {
     design = d; selected = sel;
-    const key = JSON.stringify([d.room, d.wallColor, d.floor, quality]);
+    const openings = d.items.filter(i => spec(d, i)?.structure).map(i => [i.ref, Math.round(i.x), Math.round(i.y), i.rot]);
+    const key = JSON.stringify([d.room, d.wallColor, d.floor, quality, openings]);
     if (key !== roomKey) { buildRoom(d); roomKey = key; applyLighting(); if (!framed) { frame(); framed = true; } }
     itemsGroup.clear(); byUid.clear();
     for (const it of d.items) {
@@ -820,7 +876,219 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   // ---------- Photo mode: real light, traced ray by ray (path tracing) on the person's own graphics card ----------
   // The same scene, the same sizes and finishes: only the light is calculated the way it really behaves, so the
   // picture gets sharper every frame. Nothing is sent anywhere. The library loads only when someone asks for a photo.
-  async function takePhoto({ samples = 400, maxMs = 120000, onProgress = () => {}, onPreview = () => {}, onStage = () => {} } = {}) {
+  // ---------- Photo studio: the room the way a photographer shoots it ----------
+  // A closed room (ceiling on, every wall up), daylight coming in only through the real window openings, room
+  // lights where the mood needs them, an eye-level camera with straight walls, and optional staging decor.
+  // Light strengths are tuned per mood for the path tracer (centimetre units, AgX tone mapping).
+  const PHOTO_LIGHT = Object.assign(Object.create(null), {
+    day: { win: [6500, 7.5], sun: [5300, 3, 38], sky: ['#cfe3f5', '#a9b4a2', 1.4], lamps: 0, exposure: 1.35 },
+    overcast: { win: [7000, 9], sun: null, sky: ['#dfe4ea', '#b3b6b4', 1.6], lamps: 0, exposure: 1.4 },
+    golden: { win: [4300, 6.5], sun: [2900, 4.5, 16], sky: ['#f6d2a2', '#8f7a66', 1.3], lamps: .3, exposure: 1.7 },
+    studio: { win: [5600, 6], sun: null, sky: ['#e9e7e3', '#a9a7a2', 1.2], lamps: .8, exposure: 1.3 },
+    office: { win: [6000, 4.5], sun: null, sky: ['#dfe6ec', '#9aa0a6', 1], lamps: 1, exposure: 1.3 },
+    evening: { win: [9000, .5], sun: null, sky: ['#6d7fa3', '#2b2723', .35], lamps: 1.2, exposure: 1.3 },
+    night: { win: [12000, .08], sun: null, sky: ['#1d2533', '#0d0c0b', .1], lamps: 1.5, exposure: 1.3 },
+    candle: { win: [12000, .02], sun: null, sky: ['#120e0b', '#050403', .04], lamps: .9, exposure: 1.4 },
+  });
+  const studioGroup = new THREE.Group();
+  scene.add(studioGroup);
+  let studioSaved = null;
+  const FRONT_DIR = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
+  /** Eye-level viewpoints a photographer would use: from the doorway and from each corner, never inside furniture. */
+  function photoAngles() {
+    if (!design) return [];
+    const d = design, { w: W, d: D, h: H } = d.room, eye = Math.min(150, H * .58);
+    const blocked = (x, z) => d.items.some(it => {
+      const s = spec(d, it);
+      if (!s || s.structure || s.shape === 'rug' || (s.lift || 0) >= eye + 20) return false;
+      const f = footprint(d, it);
+      const gap = s.h > 120 ? 45 : 25;
+      return x + W / 2 > f.x1 - gap && x + W / 2 < f.x2 + gap && z + D / 2 > f.y1 - gap && z + D / 2 < f.y2 + gap;
+    });
+    const settle = (x, z) => { for (let k = 0; k < 14; k++) { if (!blocked(x, z)) return [x, z]; x *= .87; z *= .87; } return [x, z]; };
+    const view = (id, label, x, z, tx, tz) => ({ id, label, pos: new THREE.Vector3(x, eye, z), target: new THREE.Vector3(tx, eye * .62, tz), fov: 50 });
+    const out = [];
+    const door = d.items.find(i => i.ref === 'door');
+    if (door) {
+      const [fx, fz] = FRONT_DIR[door.rot] || [0, 1];
+      const [x, z] = settle(door.x - W / 2 + fx * 45, door.y - D / 2 + fz * 45);
+      out.push(view('door', 'From the doorway', x, z, -x * .3 + fx * 80, -z * .3 + fz * 80));
+    }
+    [[-1, -1, 'back-left'], [1, -1, 'back-right'], [1, 1, 'front-right'], [-1, 1, 'front-left']].forEach(([sx, sz, name], i) => {
+      const [x, z] = settle(sx * (W / 2 - 30), sz * (D / 2 - 30));
+      out.push(view(`corner${i + 1}`, `Corner, ${name}`, x, z, -sx * W * .2, -sz * D * .2));
+    });
+    return out;
+  }
+  function enterStudio({ angle = 'current', staging = true } = {}) {
+    if (!design || studioSaved) return;
+    const d = design, { w: W, d: D, h: H } = d.room;
+    const P = PHOTO_LIGHT[lighting] || PHOTO_LIGHT.day;
+    studioSaved = { pos: camera.position.clone(), target: controls.target.clone(), fov: camera.fov, tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, outline: outline.visible, sky: sky.visible };
+    studioGroup.clear();
+    const walls = roomGroup.userData.walls || {};
+    for (const k in walls) walls[k].visible = true;
+    for (const g of itemsGroup.children) g.visible = true;
+    // Ceiling, and ground outside so the windows look out onto something.
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W + 30, D + 30), mat('#f7f5f0', { roughness: .95 }));
+    ceil.rotation.x = Math.PI / 2; ceil.position.y = H + .05; studioGroup.add(ceil);
+    ceil.userData.ceiling = true;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), mat('#9aa38f', { roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -3; studioGroup.add(ground);
+    WINDOW_GLASS.visible = false; // clear glass: the light comes straight in
+    // Daylight through each window opening (a soft panel of light the size of the window), plus the sun.
+    let windows = 0;
+    for (const it of d.items) {
+      const s = spec(d, it);
+      if (!s?.structure || it.ref === 'door' || !FRONT_DIR[it.rot]) continue;
+      const [fx, fz] = FRONT_DIR[it.rot];
+      const cx = it.x - W / 2 - fx * (it.y < 20 || it.y > D - 20 || it.x < 20 || it.x > W - 20 ? 0 : 0), cz = it.y - D / 2;
+      const y = (s.lift || 0) + s.h / 2;
+      // Light sits just outside the wall, facing into the room.
+      const ox = cx - fx * (s.d / 2 + 14), oz = cz - fz * (s.d / 2 + 14);
+      const panel = new THREE.RectAreaLight(kelvin(P.win[0]), P.win[1], Math.max(20, s.w - 8), Math.max(20, s.h - 8));
+      panel.position.set(ox, y, oz); panel.lookAt(ox + fx * 100, y, oz + fz * 100);
+      panel.userData.photoOnly = true;
+      studioGroup.add(panel);
+      if (P.sun && windows === 0) {
+        const el = P.sun[2] * Math.PI / 180, dist = 900;
+        const sunL = new THREE.DirectionalLight(kelvin(P.sun[0]), P.sun[1]);
+        sunL.position.set(ox - fx * dist * Math.cos(el) + 120, y + dist * Math.sin(el), oz - fz * dist * Math.cos(el) + 80);
+        sunL.target.position.set(ox + fx * 150, 0, oz + fz * 150);
+        studioGroup.add(sunL, sunL.target);
+      }
+      windows++;
+    }
+    // No window, or an evening mood: switch the room lights on.
+    if (!windows || P.lamps) {
+      const k = Math.max(P.lamps, windows ? 0 : .9);
+      const nx = Math.max(1, Math.round(W / 220)), nz = Math.max(1, Math.round(D / 220));
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+        const x = -W / 2 + (i + .5) * W / nx, z = -D / 2 + (j + .5) * D / nz;
+        const bulb = new THREE.PointLight(kelvin(2900), 2.6e4 * k, 0, 2); bulb.position.set(x, H - 30, z);
+        const shadeM = new THREE.Mesh(new THREE.CylinderGeometry(16, 20, 14, 32, 1, true), mat('#f6efe2', { roughness: .9, side: THREE.DoubleSide, emissive: kelvin(2900), emissiveIntensity: .4 * k }));
+        shadeM.position.set(x, H - 22, z);
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, 15), mat('#222222')); cord.position.set(x, H - 7.5, z);
+        studioGroup.add(bulb, shadeM, cord);
+      }
+    }
+    lamps.visible = false; // the studio has its own fittings
+    if (staging) studioGroup.add(buildDecor(d, { THREE, box, cyl, mat, finishMat }, spec, footprint));
+    // Camera: eye level, straight walls.
+    const v = photoAngles().find(a => a.id === angle);
+    if (v) { camera.position.copy(v.pos); controls.target.copy(v.target); camera.fov = v.fov; }
+    camera.lookAt(controls.target); camera.updateProjectionMatrix();
+    // Seen from outside the room (the usual bird's-eye 3D view): no ceiling, and the near walls stay cut away.
+    const p = camera.position, inside = p.y < H - 5 && Math.abs(p.x) < W / 2 && Math.abs(p.z) < D / 2;
+    if (!inside) { for (const o of studioGroup.children) if (o.userData.ceiling) o.visible = false; cutaway(); }
+    outline.visible = false;
+    // Neutral tone mapping keeps the colours true (pink stays pink), which matters for choosing finishes.
+    renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = P.exposure;
+    studioSky = P.sky;
+  }
+  let studioSky = null;
+  function leaveStudio() {
+    if (!studioSaved) return;
+    studioGroup.clear();
+    WINDOW_GLASS.visible = true;
+    lamps.visible = true;
+    camera.position.copy(studioSaved.pos); controls.target.copy(studioSaved.target); camera.fov = studioSaved.fov; camera.updateProjectionMatrix();
+    renderer.toneMapping = studioSaved.tone; renderer.toneMappingExposure = studioSaved.exposure;
+    outline.visible = studioSaved.outline;
+    studioSaved = null; studioSky = null;
+    cutaway(); wake = Math.max(wake, 2);
+  }
+  /** Photo size: a 3:2 picture whatever shape the 3D panel is (a tall panel made tall, odd photos). */
+  function photoSize(on) {
+    if (on) {
+      const big = QUALITY === 'low' ? 1050 : 1500;
+      renderer.setPixelRatio(1); renderer.setSize(big, Math.round(big / 1.5), false);
+      camera.aspect = 1.5; camera.updateProjectionMatrix();
+    } else { renderer.setPixelRatio(quality === 'low' ? 1 : Math.min(2, window.devicePixelRatio || 1)); resize(); }
+  }
+  /**
+   * Helper pictures for the denoiser, drawn with the normal 3D renderer in a blink: every surface's own colour
+   * (albedo) and which way it faces (normal). Returns RGBA byte arrays at the photo size.
+   */
+  function auxPasses() {
+    const w = renderer.domElement.width, h = renderer.domElement.height;
+    const grab = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(renderer.domElement, 0, 0); return g.getImageData(0, 0, w, h).data; };
+    const bg = scene.background, tone = renderer.toneMapping;
+    scene.background = new THREE.Color('#000000'); renderer.toneMapping = THREE.NoToneMapping;
+    const normalMat = new THREE.MeshNormalMaterial();
+    scene.overrideMaterial = normalMat; renderer.render(scene, camera);
+    const normal = grab();
+    scene.overrideMaterial = null;
+    const swapped = [];
+    scene.traverse(o => {
+      if (!o.isMesh || !o.visible) return;
+      const m = o.material;
+      const em = m.emissiveIntensity > .3 && m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > .3;
+      const basic = new THREE.MeshBasicMaterial({ color: em ? '#ffffff' : (m.color || new THREE.Color('#cccccc')), map: m.map || null, side: m.side, transparent: false });
+      swapped.push([o, m, basic]); o.material = basic;
+    });
+    renderer.render(scene, camera);
+    const albedo = grab();
+    for (const [o, m, basic] of swapped) { o.material = m; basic.dispose(); }
+    normalMat.dispose();
+    scene.background = bg; renderer.toneMapping = tone;
+    return { normal, albedo, w, h };
+  }
+  /**
+   * Intel's AI denoiser (Open Image Denoise), run on the graphics card through WebGPU where the browser has it.
+   * Loaded only when a photo needs it (its "brain" file is about 1.8 MB, kept for a week by the browser).
+   * Resolves to cleaned RGBA bytes, or null if WebGPU isn't there or anything goes wrong (then we use our own).
+   */
+  let unetPromise = null;
+  async function aiDenoise(color, aux) {
+    if (typeof navigator === 'undefined' || !navigator.gpu) return null;
+    try {
+      if (!unetPromise) unetPromise = import('./vendor/oidn.js').then(m => m.initUNetFromURL('./vendor/oidn/rt_ldr_alb_nrm.tza', undefined, { aux: true }));
+      const unet = await unetPromise;
+      const { w, h } = aux;
+      return await new Promise((resolve) => {
+        let abort = null;
+        const timer = setTimeout(() => { try { if (typeof abort === 'function') abort(); } catch { /* ignore */ } resolve(null); }, 45000);
+        abort = unet.tileExecute({
+          color: { data: color, width: w, height: h },
+          albedo: { data: aux.albedo, width: w, height: h },
+          normal: { data: aux.normal, width: w, height: h },
+          done(out) { clearTimeout(timer); const data = out?.data || out; resolve(data && data.length === color.length ? data : null); },
+        });
+      });
+    } catch { unetPromise = null; return null; }
+  }
+  /** Final clean-up of a path-traced picture: remove fireflies, then the AI denoiser (or our guided one). PNG data URL. */
+  async function finishPicture(aux, samplesDone, samplesWanted) {
+    const { w, h } = aux;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(renderer.domElement, 0, 0);
+    const img = g.getImageData(0, 0, w, h);
+    despeckle(img.data, w, h, 2);
+    const ai = await aiDenoise(new Uint8ClampedArray(img.data), aux);
+    if (ai) { img.data.set(ai); g.putImageData(img, 0, 0); return c.toDataURL('image/png'); }
+    // Fewer rays traced means more grain: smooth further (more passes) when the photo stopped early.
+    const passes = samplesDone >= samplesWanted * .9 ? 3 : samplesDone >= samplesWanted * .3 ? 4 : 5;
+    img.data.set(guidedDenoise(img.data, aux.albedo, aux.normal, w, h, { iterations: passes }));
+    g.putImageData(img, 0, 0);
+    return c.toDataURL('image/png');
+  }
+  /** A quick look at a photo angle (normal 3D drawing, a second or less), for choosing before the real photo. */
+  function previewAngle(angle, staging = true) {
+    if (photoing || !design) return '';
+    enterStudio({ angle, staging });
+    photoSize(true);
+    for (const o of studioGroup.children) if (o.isRectAreaLight) o.visible = false; // the quick view can't draw these
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/jpeg', .85);
+    photoSize(false);
+    leaveStudio();
+    renderer.render(scene, camera);
+    return url;
+  }
+
+  async function takePhoto({ samples = 400, maxMs = 120000, angle = 'current', staging = true, onProgress = () => {}, onPreview = () => {}, onStage = () => {} } = {}) {
     if (photoing) throw new Error('A photo is already being made.');
     const gl = renderer.getContext();
     if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error("This device can't make real-light photos (it needs WebGL 2). Try a computer, or use Quick picture.");
@@ -829,19 +1097,26 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
     const job = { cancelled: false, finishNow: false };
     photoing = job;
     const { WebGLPathTracer, GradientEquirectTexture } = await import('./vendor/pathtracer.js');
-    const L = LIGHTING[lighting] || LIGHTING.day;
-    const saved = { env: scene.environment, envI: scene.environmentIntensity, ctrl: controls.enabled, sel: selected };
+    const saved = { env: scene.environment, envI: scene.environmentIntensity, ctrl: controls.enabled, sel: selected, bg: scene.background };
     if (selected) { selected = null; render(design, null); } // no selection glow in the photo
-    const sky = new GradientEquirectTexture();
-    sky.topColor.set(L.sky[0]); sky.bottomColor.set(L.sky[1]); sky.update();
-    scene.environment = sky;
-    scene.environmentIntensity = L.sky[2] + L.env * .6;
+    enterStudio({ angle, staging });
+    photoSize(true);
+    let aux = null;
+    try { for (const o of studioGroup.children) if (o.isRectAreaLight) o.visible = false; aux = auxPasses(); } catch { aux = null; }
+    for (const o of studioGroup.children) if (o.isRectAreaLight) o.visible = true;
+    const skyTex = new GradientEquirectTexture();
+    skyTex.topColor.set(studioSky[0]); skyTex.bottomColor.set(studioSky[1]); skyTex.update();
+    scene.environment = skyTex;
+    scene.background = skyTex;
+    scene.environmentIntensity = studioSky[2];
     controls.enabled = false;
     let tracer = null;
     const finish = () => {
       try { tracer?.dispose(); } catch { /* ignore */ }
-      sky.dispose();
-      scene.environment = saved.env; scene.environmentIntensity = saved.envI; controls.enabled = saved.ctrl;
+      skyTex.dispose();
+      scene.environment = saved.env; scene.environmentIntensity = saved.envI; scene.background = saved.bg; controls.enabled = saved.ctrl;
+      photoSize(false);
+      leaveStudio();
       if (saved.sel) { selected = saved.sel; render(design, selected); }
       photoing = null; wake = Math.max(wake, 2);
     };
@@ -871,11 +1146,15 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
         onProgress(Math.min(1, n / samples), n);
         if (t - lastPreview > 900) { lastPreview = t; onPreview(renderer.domElement.toDataURL('image/jpeg', .8)); }
         if (n >= samples || job.finishNow || t - t0 > maxMs) {
-          let url;
-          // Fewer rays traced (slow device, or stopped early) means more grain, so smooth more.
-          try { url = cleanFireflies(renderer.domElement, 3, n >= samples * .75 ? 0 : Math.min(.6, 1 - n / samples)); } catch { url = renderer.domElement.toDataURL('image/png'); }
-          finish();
-          return resolve(url);
+          onStage('Cleaning up the photo…');
+          (async () => {
+            let url;
+            // Fewer rays traced (slow device, or stopped early) means more grain, so the clean-up smooths more.
+            try { url = aux ? await finishPicture(aux, n, samples) : cleanFireflies(renderer.domElement, 3, n >= samples * .75 ? 0 : Math.min(.6, 1 - n / samples)); } catch { url = renderer.domElement.toDataURL('image/png'); }
+            finish();
+            resolve(url);
+          })();
+          return;
         }
         requestAnimationFrame(step);
       };
@@ -886,6 +1165,9 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
   return {
     /** Real-light photo. Returns a PNG data URL. stopPhoto() cancels, finishPhoto() keeps it as it is now. */
     photo: takePhoto,
+    /** Eye-level photo viewpoints for this room: [{ id, label }]. */
+    photoAngles: () => photoAngles().map(({ id, label }) => ({ id, label })),
+    previewAngle,
     stopPhoto() { if (photoing) photoing.cancelled = true; },
     finishPhoto() { if (photoing) photoing.finishNow = true; },
     isPhotoing: () => !!photoing,

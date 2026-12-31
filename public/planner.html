@@ -143,14 +143,19 @@
   <form method="dialog">
     <div class="jay-head"><div><h2 id="photo-title">Photo of your room</h2><p id="photo-lead">Pick how to take it. Both use exactly what you designed: sizes, finishes and lighting.</p></div></div>
     <div class="jay-body">
-      <div class="photo-choices" id="photo-choices">
-        <button type="button" class="photo-choice" id="photo-real"><strong>Real-light photo</strong><span>Light bounces like in real life: soft shadows, reflections, glow. Takes about 30 to 90 seconds on a laptop.</span></button>
-        <button type="button" class="photo-choice" id="photo-quick"><strong>Quick picture</strong><span>Instant snapshot of the 3D view as it is now.</span></button>
+      <div class="photo-setup" id="photo-setup">
+        <label class="field">Camera<select id="photo-angle"></select></label>
+        <label class="check"><input type="checkbox" id="photo-staging" checked> Finishing touches (plants, books, curtains…)</label>
+        <p class="meta">Lighting mood: pick it in the 3D view menu (Sunny day, Golden hour, Evening…).</p>
       </div>
       <div class="photo-stage" id="photo-stage" hidden>
         <div class="photo-frame"><img id="photo-img" alt="Your room, being rendered"><span class="photo-wait">Your photo appears here and gets sharper as it goes.</span></div>
         <div class="photo-bar" role="progressbar" aria-label="Photo progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="photo-bar"><span id="photo-fill"></span></div>
         <p class="meta" id="photo-status" aria-live="polite">Starting…</p>
+      </div>
+      <div class="photo-choices" id="photo-choices">
+        <button type="button" class="photo-choice" id="photo-real"><strong>Real-light photo</strong><span>Light bounces like in real life: soft shadows, reflections, glow. Takes about 30 to 90 seconds on a laptop.</span></button>
+        <button type="button" class="photo-choice" id="photo-quick"><strong>Quick picture</strong><span>Instant snapshot of the 3D view as it is now.</span></button>
       </div>
       <p class="meta photo-note">Made on your own device: nothing is uploaded. Turn the 3D view first to choose the angle, and pick a lighting mood (day, golden hour, night…).</p>
       <div class="jay-actions">

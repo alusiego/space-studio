@@ -63,7 +63,8 @@ test('P13. Changing the design mid-photo stops the photo (no picture of an old d
 });
 test('P14. After a photo (done, stopped or failed) lighting, controls and selection are put back', () => {
   const v = src('view3d.js');
-  assert.match(v, /scene\.environment = saved\.env; scene\.environmentIntensity = saved\.envI; controls\.enabled = saved\.ctrl;/);
+  assert.match(v, /scene\.environment = saved\.env; scene\.environmentIntensity = saved\.envI; scene\.background = saved\.bg; controls\.enabled = saved\.ctrl;/);
+  assert.match(v, /photoSize\(false\);\n\s*leaveStudio\(\);/);
   assert.equal((v.match(/finish\(\);/g) || []).length >= 4, true);
 });
 test('P15. Devices without WebGL 2 get a clear message, not a crash', () => {

@@ -65,3 +65,50 @@ export function despeckle(d, w, h, passes = 2) {
 function okSize(d, w, h) {
   return (d instanceof Uint8ClampedArray || d instanceof Uint8Array) && Number.isInteger(w) && Number.isInteger(h) && w > 2 && h > 2 && w * h <= 16_000_000 && d.length === w * h * 4;
 }
+
+/**
+ * Edge-aware denoising guided by what the 3D view already knows: each pixel's surface colour (albedo) and which
+ * way the surface faces (normal). Light is smoothed only between pixels on the same kind of surface, so wood
+ * grain, tile lines and the edges of cabinets stay sharp while the grain in the light melts away.
+ * Method: divide out the surface colour, run an "à-trous" wavelet filter (3×3 taps at growing steps) on the light,
+ * then multiply the surface colour back in. color/albedo/normal are RGBA byte arrays of the same size.
+ */
+export function guidedDenoise(color, albedo, normal, w, h, { iterations = 5, sigmaN = .18, sigmaA = .12 } = {}) {
+  if (!okSize(color, w, h) || !okSize(albedo, w, h) || !okSize(normal, w, h)) return color;
+  iterations = Math.min(6, Math.max(1, Math.floor(Number(iterations) || 5)));
+  const n = w * h, irr = new Float32Array(n * 3), alb = new Float32Array(n * 3), nrm = new Float32Array(n * 3);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    for (let c = 0; c < 3; c++) {
+      const a = Math.max(.04, albedo[j + c] / 255);
+      alb[i * 3 + c] = a;
+      irr[i * 3 + c] = (color[j + c] / 255) / a;
+      nrm[i * 3 + c] = normal[j + c] / 127.5 - 1;
+    }
+  }
+  const k = [1 / 16, 1 / 8, 1 / 16, 1 / 8, 1 / 4, 1 / 8, 1 / 16, 1 / 8, 1 / 16];
+  let src = irr, dst = new Float32Array(n * 3);
+  for (let it = 0; it < iterations; it++) {
+    const step = 1 << it;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x, p3 = p * 3;
+      let r = 0, g = 0, b = 0, ws = 0;
+      for (let dy = -1, t = 0; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++, t++) {
+        const xx = x + dx * step, yy = y + dy * step;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const q3 = (yy * w + xx) * 3;
+        const dn = (nrm[p3] - nrm[q3]) ** 2 + (nrm[p3 + 1] - nrm[q3 + 1]) ** 2 + (nrm[p3 + 2] - nrm[q3 + 2]) ** 2;
+        const da = (alb[p3] - alb[q3]) ** 2 + (alb[p3 + 1] - alb[q3 + 1]) ** 2 + (alb[p3 + 2] - alb[q3 + 2]) ** 2;
+        const wt = k[t] * Math.exp(-dn / sigmaN - da / sigmaA);
+        r += src[q3] * wt; g += src[q3 + 1] * wt; b += src[q3 + 2] * wt; ws += wt;
+      }
+      dst[p3] = r / ws; dst[p3 + 1] = g / ws; dst[p3 + 2] = b / ws;
+    }
+    [src, dst] = [dst, src];
+  }
+  const out = new Uint8ClampedArray(color.length);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    for (let c = 0; c < 3; c++) out[j + c] = Math.round(src[i * 3 + c] * alb[i * 3 + c] * 255);
+    out[j + 3] = 255;
+  }
+  return out;
+}

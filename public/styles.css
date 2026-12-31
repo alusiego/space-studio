@@ -571,3 +571,8 @@ dialog.photo-dialog { width: min(880px, calc(100vw - 24px)); }
 .photo-frame img:not([src]) { visibility: hidden; }
 .photo-frame img[src] + .photo-wait { display: none; }
 .photo-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #bbb; font-size: .9rem; padding: 12px; text-align: center; }
+.photo-setup { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: end; margin-bottom: 10px; }
+.photo-setup .meta { grid-column: 1 / -1; margin: 0; font-size: .8rem; }
+.photo-setup .check { display: flex; gap: 6px; align-items: center; font-size: .88rem; padding-bottom: 8px; }
+.photo-stage { margin-bottom: 10px; }
+@media (max-width: 560px) { .photo-setup { grid-template-columns: 1fr; } }
