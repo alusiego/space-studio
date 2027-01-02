@@ -148,3 +148,7 @@ test('T26. Dark mode: selected view button, toast and step numbers stay readable
   const css = src('styles.css');
   assert.doesNotMatch(css, /background: var\(--ink\); color: #fff;/);
 });
+test('T27. Room icons follow the theme colour (never fixed black that vanishes in dark mode)', () => {
+  assert.doesNotMatch(src('icons.js').split('\n')[1], /#111111/);
+  assert.match(src('styles.css'), /:root\[data-theme="dark"\] \.project-open \.icon/);
+});

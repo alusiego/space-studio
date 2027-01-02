@@ -1,5 +1,5 @@
 // Small hand-drawn style icons for the four rooms, plus the logo.
-const stroke = 'fill="none" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+const stroke = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
 
 export const LOGO = `<svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
   <rect x="1" y="1" width="38" height="38" rx="10" fill="#111111"/>
