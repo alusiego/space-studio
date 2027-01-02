@@ -400,6 +400,27 @@ export function fitChecks(design, fmt = CM) {
     }
   }
 
+  // 4b. A desk chair belongs to its desk: if it's right next to a desk but turned away from it, nobody can work.
+  for (const it of design.items) {
+    const s = spec(design, it);
+    if (!s || s.shape !== 'chair' || s.wall) continue;
+    const f = footprint(design, it);
+    const desks = design.items.map(o => ({ o, so: spec(design, o) })).filter(({ so }) => so?.shape === 'desk')
+      .map(({ o, so }) => { const g = footprint(design, o); return { o, so, gap: Math.max(g.x1 - f.x2, f.x1 - g.x2, g.y1 - f.y2, f.y1 - g.y2, 0) }; })
+      .filter(x => x.gap <= 40).sort((a, b) => a.gap - b.gap);
+    if (!desks.length) continue;
+    const { o: desk, so } = desks[0];
+    const dx = desk.x - it.x, dy = desk.y - it.y, len = Math.hypot(dx, dy) || 1;
+    const [fx, fy] = FRONT_DIR[it.rot] || [0, 1];
+    if ((fx * dx + fy * dy) / len > -.3) continue;
+    const rot = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 90 : 270) : (dy > 0 ? 0 : 180);
+    out.push({
+      level: 'problem', kind: 'facing',
+      text: `The ${lc(s)} is turned away from the ${lc(so)}: you'd sit with your back to it. Turn it to face the ${lc(so)}.`,
+      items: [it.uid, desk.uid], fix: { label: `Turn the ${lc(s)} to face the ${lc(so)}`, ops: [{ op: 'move', uid: it.uid, x: it.x, y: it.y, rot }], auto: true },
+    });
+  }
+
   // 5. Real-life use: every door and drawer must open, and there must be room to stand in front.
   //    This is what overlap checks miss: a cabinet that doesn't touch the fridge can still sit right in front of its door.
   const zones = [];

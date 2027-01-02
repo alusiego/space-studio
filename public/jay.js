@@ -316,10 +316,25 @@ const LAYOUTS = {
   office(d, b, color) {
     const { w: W, d: D } = d.room;
     const deskRef = b.wants.standing ? 'desk-l' : 'desk-140';
-    const desk = addItem(d, deskRef, { x: W / 2, y: 40 });
+    const ds = findItem('office', deskRef);
+    let desk, chair;
+    if (D >= 320 && W >= 260) {
+      // "Command position": the desk stands out from the back wall and you sit behind it, facing into the room and
+      // the door. Nobody walks in behind your back, and it's how designers lay out a good home office.
+      const deskY = 85 + ds.d / 2;
+      desk = addItem(d, deskRef, { x: W / 2, y: deskY });
+      desk.rot = 180; place(d, desk, W / 2, deskY);
+      chair = addItem(d, 'chair', { x: W / 2, y: 45 });
+      chair.rot = 0; place(d, chair, W / 2, 45); // facing the desk (and the room beyond it)
+      d.notes.push('I put the desk facing into the room, so you can see the door while you work.');
+    } else {
+      // Small room: desk against the back wall, chair in front facing it.
+      desk = addItem(d, deskRef, { x: W / 2, y: 40 });
+      place(d, desk, W / 2, ds.d / 2 + 2);
+      chair = addItem(d, 'chair', { x: W / 2, y: desk.y + 75 });
+      chair.rot = 180; place(d, chair, chair.x, chair.y); // facing the desk, not away from it
+    }
     if (color) desk.color = color;
-    place(d, desk, W / 2, findItem('office', deskRef).d / 2 + 2);
-    addItem(d, 'chair', { x: W / 2, y: desk.y + 75 });
     if (b.wants.window) addItem(d, 'window', { x: 0, y: D / 2 - 20 });
     run(d, 0, ['filing'], W / 2 + findItem('office', deskRef).w / 2 + 10);
     // Bookcases start past the filing cabinet and the space you need to open its drawers.

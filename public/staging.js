@@ -100,9 +100,7 @@ export function buildDecor(d, h, spec, footprint) {
   if (d.roomType === 'office') {
     for (const p of kind('desk')) {
       const g = at(p.it, p.s), y = p.s.h;
-      box(g, 54, 32, 2.5, 0, y + 12, -p.s.d / 2 + 18, mat('#16181a', { roughness: .4 }));
-      box(g, 50, 28, .4, 0, y + 14, -p.s.d / 2 + 19.5, mat('#22324a', { roughness: .2, emissive: new THREE.Color('#1c2d44'), emissiveIntensity: .4 }));
-      box(g, 6, 12, 6, 0, y, -p.s.d / 2 + 16, mat('#2b2e31'));
+      // The desk model already has its monitor; add the keyboard, a mug and a plant.
       box(g, 40, 1.5, 13, -4, y, 2, mat('#2b2e31', { roughness: .6 }));
       cyl(g, 4, 4, 10, p.s.w / 2 - 18, y, 8, whiteCeramic, 18);
       plant(g, -p.s.w / 2 + 12, y, -p.s.d / 2 + 12, .6);

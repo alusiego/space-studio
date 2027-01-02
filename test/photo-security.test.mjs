@@ -127,3 +127,7 @@ test('P26. No broken-image icon before the first preview', () => {
 test('P27. Stopping during the warm-up really stops (no photo starts afterwards)', () => {
   assert.equal((src('view3d.js').match(/if \(job\.cancelled\) \{ finish\(\); const e = new Error\('Photo stopped\.'\)/g) || []).length >= 2, true);
 });
+
+test('P28. Fast graphics cards trace more rays automatically, but never more than 1,200 per pixel', () => {
+  assert.match(src('view3d.js'), /samples = Math\.round\(Math\.min\(1200, Math\.max\(samples, n \/ \(\(t - t0\) \/ 1000\) \* 50\)\)\);/);
+});

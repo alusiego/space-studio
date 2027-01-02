@@ -121,3 +121,27 @@ test('S22. Wall-hung sofas cannot be turned to face the wall at all', () => {
   applyFix(d, { ops: [{ op: 'move', uid: s.uid, x: 200, y: 400, rot: 0 }] });
   assert.ok(!checks(d).some(c => c.kind === 'facing'));
 });
+test('S23. A desk chair turned away from its desk is caught, with a one-tap Turn fix that works', () => {
+  for (const [dx, dy, deskRot] of [[0, 1, 0], [1, 0, 270]]) {
+    const d = room('office');
+    const desk = addItem(d, 'desk-140', deskRot === 0 ? { x: 200, y: 1 } : { x: 400, y: 200 });
+    const c = addItem(d, 'chair', deskRot === 0 ? { x: 200, y: 115 } : { x: 290, y: 200 });
+    c.rot = deskRot === 0 ? 0 : 270; place(d, c, c.x, c.y); // back to the desk
+    const p = checks(d).find(x => x.kind === 'facing' && x.items.includes(desk.uid));
+    assert.ok(p, `not caught (${dx},${dy})`);
+    applyFix(d, p.fix);
+    assert.ok(!checks(d).some(x => x.kind === 'facing'), 'still facing away after the fix');
+  }
+});
+test('S24. A chair facing its desk, or a chair nowhere near a desk, is left alone', () => {
+  const d = room('office'); addItem(d, 'desk-140', { x: 200, y: 1 });
+  const c = addItem(d, 'chair', { x: 200, y: 115 }); c.rot = 180; place(d, c, 200, 115);
+  const far = addItem(d, 'chair', { x: 100, y: 300 }); far.rot = 180; place(d, far, 100, 300);
+  assert.ok(!checks(d).some(x => x.kind === 'facing' && x.level === 'problem'), JSON.stringify(checks(d).filter(x => x.level !== 'good').map(x => x.text)));
+});
+test('S25. JAY always turns the desk chair to face the desk', () => {
+  for (const t of ['home office', 'sage green home office 4.3 by 3.9 m', 'standing desk office', 'small office 2.5 by 3 m', 'big office 6 by 5 m with a sofa']) {
+    const d = generate(t).design;
+    assert.ok(!checks(d).some(x => x.kind === 'facing'), t);
+  }
+});

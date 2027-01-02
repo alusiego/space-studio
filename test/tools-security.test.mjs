@@ -144,3 +144,7 @@ test('T24. A changed file gets a new fingerprint (no stale code after an update)
 test('T25. Only GET and HEAD can read files', async () => {
   const r = await fetch(base + '/styles.css', { method: 'DELETE' }); assert.equal(r.status, 405); await r.text();
 });
+test('T26. Dark mode: selected view button, toast and step numbers stay readable (no white on white)', () => {
+  const css = src('styles.css');
+  assert.doesNotMatch(css, /background: var\(--ink\); color: #fff;/);
+});

@@ -335,11 +335,11 @@ function build(s, color, it = {}, room = {}) {
       break;
     }
     case 'chair': {
-      // Seat faces the back wall by default, so a chair in front of a desk faces the desk.
+      // Like every other item, the chair's front (where you sit facing) is its +z side; the backrest is at the back.
       cyl(g, w * .42, w * .42, 3, 0, 0, 0, mat('#2b2f33'), 5);
       cyl(g, 2.5, 2.5, 40, 0, 3, 0, metal, 10);
-      box(g, w * .8, 9, d * .75, 0, 43, -3, body);
-      box(g, w * .74, h - 55, 7, 0, 55, d / 2 - 10, body);
+      box(g, w * .8, 9, d * .75, 0, 43, 3, body);
+      box(g, w * .74, h - 55, 7, 0, 55, -d / 2 + 10, body);
       break;
     }
     case 'bookcase': {
@@ -1178,6 +1178,9 @@ export function createView(host, { onSelect, onMove, onMoveEnd }) {
         if (job.cancelled) { finish(); const e = new Error('Photo stopped.'); e.cancelled = true; return reject(e); }
         try { tracer.renderSample(); } catch (e) { finish(); return reject(new Error("The photo stopped: this device ran out of graphics memory. Try Quick picture.")); }
         const n = tracer.samples, t = performance.now();
+        // A strong graphics card (a gaming laptop) gets through rays much faster: after a few seconds, raise the
+        // target so it spends about 50 seconds making a cleaner photo, up to 1,200 rays per pixel.
+        if (!job.tuned && t - t0 > 4000 && n > 0) { job.tuned = true; samples = Math.round(Math.min(1200, Math.max(samples, n / ((t - t0) / 1000) * 50))); }
         onProgress(Math.min(1, n / samples), n);
         if (t - lastPreview > 900) { lastPreview = t; onPreview(renderer.domElement.toDataURL('image/jpeg', .8)); }
         if (n >= samples || job.finishNow || t - t0 > maxMs) {
